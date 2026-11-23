@@ -43,6 +43,9 @@ ensure_dir() {
 # - Sets WRITE_ATOMIC_OUTCOME to unchanged, created, updated, or dry-run
 # - Replaces dest via a same-directory temp file and mv -f when content differs
 #
+# Notes:
+# - Callers that must preserve a symlink dest resolve it before calling
+#
 # Returns:
 # - 0 on success, including dry-run and unchanged
 # - 1 when the parent cannot be prepared or the write fails
@@ -103,18 +106,17 @@ write_atomic() {
 		return 0
 	fi
 
+	local mode_ref=""
 	if [[ -f "${dest}" ]]; then
-		local mode
-		mode="$(stat -c '%a' "${dest}" 2>/dev/null || stat -f '%OLp' "${dest}" 2>/dev/null || true)"
-		if [[ -n "${mode}" ]]; then
-			chmod "${mode}" "${temp}" 2>/dev/null || true
-		fi
+		mode_ref="${dest}"
 	elif [[ -n "${source}" && -f "${source}" ]]; then
-		local mode
-		mode="$(stat -c '%a' "${source}" 2>/dev/null || stat -f '%OLp' "${source}" 2>/dev/null || true)"
-		if [[ -n "${mode}" ]]; then
-			chmod "${mode}" "${temp}" 2>/dev/null || true
-		fi
+		mode_ref="${source}"
+	fi
+
+	local mode=""
+	if [[ -n "${mode_ref}" ]]; then
+		mode="$(stat -c '%a' "${mode_ref}" 2>/dev/null || stat -f '%OLp' "${mode_ref}" 2>/dev/null || true)"
+		[[ -n "${mode}" ]] && chmod "${mode}" "${temp}" 2>/dev/null || true
 	fi
 
 	local existed=0
@@ -256,7 +258,6 @@ owned_path() {
 	local cursor="${base}"
 	local remaining="${rest}"
 	local component
-
 	while [[ -n "${remaining}" ]]; do
 		component="${remaining%%/*}"
 		if [[ "${remaining}" == */* ]]; then

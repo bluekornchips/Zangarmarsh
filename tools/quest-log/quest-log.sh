@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install the quest-log Cursor plugin and overwrite host Cursor user settings
+# Install the quest-log Cursor plugin, sync user rules, and overwrite host Cursor user settings
 #
 
 _QUEST_LOG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
@@ -14,7 +14,7 @@ _QUEST_LOG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 # - 0 always
 usage() {
 	cat <<EOF
-Usage: $0 [OPTIONS]
+Usage: $(basename "$0") [OPTIONS]
 
 Install the quest-log Cursor plugin from tools/quest-log/plugin under
 ~/.cursor/plugins/local/quest-log, sync rules into ~/.cursor/rules, and
@@ -31,12 +31,12 @@ OPTIONS:
         --skill NAME    Install NAME; repeat the flag or pass comma-separated names
 
 EXAMPLES:
-    $0                  # Default skills, rules, and Cursor settings
-    $0 --all            # Every skill
-    $0 --skill blue-diagnose
-    $0 --skill blue-review --skill blue-optical
-    $0 --skill blue-review,blue-diagnose
-    $0 --dry-run        # Show planned plugin, rules, and settings writes
+    $(basename "$0")                  # Default skills, rules, and Cursor settings
+    $(basename "$0") --all            # Every skill
+    $(basename "$0") --skill blue-diagnose
+    $(basename "$0") --skill blue-review --skill blue-optical
+    $(basename "$0") --skill blue-review,blue-diagnose
+    $(basename "$0") --dry-run        # Show planned plugin, rules, and settings writes
 EOF
 
 	return 0

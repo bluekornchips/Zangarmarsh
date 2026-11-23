@@ -98,9 +98,6 @@ debuff_appimage() {
 	local desktop_path
 	desktop_path="$(desktop_path_for_stem "${app_stem}")" || return 1
 
-	local apps_root
-	apps_root="$(dirname "${desktop_path}")"
-
 	if [[ ! -f "${desktop_path}" ]]; then
 		echo "debuff_appimage:: no desktop file: ${desktop_path}" >&2
 		return 1
@@ -125,7 +122,7 @@ debuff_appimage() {
 
 	_auras_unlink_bin_link "${app_stem}" || return 1
 
-	echo "debuff_appimage:: removed ${apps_root}/${app_stem}.desktop"
+	echo "debuff_appimage:: removed ${desktop_path}"
 
 	return 0
 }

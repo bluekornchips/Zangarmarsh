@@ -59,11 +59,9 @@ _penv_install_dependencies() {
 
 	echo "Found pyproject.toml. Installing with uv."
 	if [[ -f "uv.lock" ]]; then
-		if uv sync --active --locked; then
-			return 0
-		fi
-	elif uv sync --active; then
-		return 0
+		uv sync --active --locked && return 0
+	else
+		uv sync --active && return 0
 	fi
 
 	echo "_penv_install_dependencies:: Dependency installation failed" >&2
@@ -128,20 +126,34 @@ EOF
 	return 0
 }
 
-# Print a macOS-specific install hint when the host is macOS
-#
-# Reads environment:
-# - PLATFORM_OS, set by apply_platform_env in zangarmarsh.sh
+# List up to five common Python interpreter paths on stderr
 #
 # Side Effects:
-# - Writes a python.org hint to stderr on macOS
+# - Writes matching executable paths to stderr
+# - Writes a no-match message when none are found
+# - Writes a python.org hint on macOS when PLATFORM_OS is macos
 #
 # Returns:
 # - 0 always
-_penv_macos_hint() {
-	if [[ "${PLATFORM_OS:-}" == "macos" ]]; then
-		echo "penv:: Try installing Python from https://www.python.org/downloads/" >&2
+_penv_print_python_candidates() {
+	local python_count=0
+	# Zsh treats unmatched globs as errors; limit that to this scope.
+	if [[ -n "${ZSH_VERSION:-}" ]]; then
+		setopt local_options null_glob
 	fi
+
+	local python_candidate
+	for python_candidate in /usr/bin/python* /usr/local/bin/python* /opt/homebrew/bin/python*; do
+		if [[ -e "${python_candidate}" && -x "${python_candidate}" ]]; then
+			echo "${python_candidate}" >&2
+			python_count=$((python_count + 1))
+			((python_count >= 5)) && break
+		fi
+	done
+
+	((python_count == 0)) && echo "penv:: No Python versions found in common paths" >&2
+	[[ "${PLATFORM_OS:-}" == "macos" ]] &&
+		echo "penv:: Try installing Python from https://www.python.org/downloads/" >&2
 
 	return 0
 }
@@ -276,23 +288,7 @@ EOF
 	if ! command -v "${python_version}" >/dev/null 2>&1; then
 		echo "penv:: ${python_version} not found" >&2
 		echo "penv:: Available Python versions:" >&2
-		local python_count=0
-		local python_candidate
-		# Zsh treats unmatched globs as errors; limit that to this scope.
-		if [[ -n "${ZSH_VERSION:-}" ]]; then
-			setopt local_options null_glob
-		fi
-
-		for python_candidate in /usr/bin/python* /usr/local/bin/python* /opt/homebrew/bin/python*; do
-			if [[ -e "${python_candidate}" && -x "${python_candidate}" ]]; then
-				echo "${python_candidate}" >&2
-				python_count=$((python_count + 1))
-				((python_count >= 5)) && break
-			fi
-		done
-
-		((python_count == 0)) && echo "penv:: No Python versions found in common paths" >&2
-		_penv_macos_hint
+		_penv_print_python_candidates
 		return 1
 	fi
 
@@ -307,26 +303,32 @@ EOF
 
 	# The live environment stays under a unique name until its replacement exists.
 	local old_env=""
-	if [[ -e "${env_name}" ]]; then
+	if [[ -e "${env_name}" || -L "${env_name}" ]]; then
 		echo "Replacing existing virtual environment: ${env_name}"
-		old_env="$(mktemp -u "${env_name}.old.XXXXXX")"
-		mv "${env_name}" "${old_env}" || {
+		old_env="$(mktemp -d "${env_name}.old.XXXXXX")" || {
+			echo "penv:: Failed to create staging directory" >&2
+			return 1
+		}
+		mv "${env_name}" "${old_env}/venv" || {
 			echo "penv:: Failed to move existing environment" >&2
+			rmdir "${old_env}" 2>/dev/null || true
 			return 1
 		}
 	fi
 
 	if ! _penv_create_and_activate "${python_version}" "${env_name}"; then
-		rm -rf "${env_name}"
-		if [[ -n "${old_env}" ]] && ! mv "${old_env}" "${env_name}"; then
-			echo "penv:: Previous environment kept at ${old_env}" >&2
+		rm -rf -- "${env_name}"
+		if [[ -n "${old_env}" ]] && ! mv "${old_env}/venv" "${env_name}"; then
+			echo "penv:: Previous environment kept at ${old_env}/venv" >&2
+		else
+			[[ -n "${old_env}" ]] && rmdir "${old_env}" 2>/dev/null || true
 		fi
 
 		return 1
 	fi
 
 	if [[ -n "${old_env}" ]]; then
-		rm -rf "${old_env}"
+		rm -rf -- "${old_env}"
 	fi
 
 	_penv_install_dependencies || return 1
@@ -335,7 +337,7 @@ EOF
 
 ========================================
 Virtual environment setup complete!
-Python version: $(python --version 2>/dev/null || echo "Version info unavailable")
+Python version: $("${env_name}/bin/python" --version 2>/dev/null || echo "Version info unavailable")
 Environment: ${PWD}/${env_name}
 ========================================
 
@@ -453,13 +455,14 @@ if [[ "${ZANGARMARSH_LAZY_LOADING:-true}" == "true" ]] && [[ "${ZANGARMARSH_ENAB
 	# - 1 when nvm is unavailable after load
 	nvm() {
 		unset -f nvm
-		_nvm_load
+		_nvm_load || return 1
 		if command -v nvm >/dev/null 2>&1; then
 			nvm "$@"
-		else
-			echo "nvm:: NVM command not available after loading" >&2
-			return 1
+			return $?
 		fi
+
+		echo "nvm:: NVM command not available after loading" >&2
+		return 1
 	}
 elif [[ "${ZANGARMARSH_ENABLE_NVM:-true}" == "true" ]]; then
 	_nvm_load

@@ -3,6 +3,14 @@
 # Unit tests for the lazy nvm loader in profile/functions.sh
 #
 
+# Resolve the functions script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -43,6 +51,13 @@ setup() {
 	return 0
 }
 
+# Remove the per-test TEST_DIR
+#
+# Side Effects:
+# - Deletes TEST_DIR
+#
+# Returns:
+# - 0 always
 teardown() {
 	rm -rf "${TEST_DIR}"
 	return 0

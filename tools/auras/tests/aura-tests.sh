@@ -3,6 +3,14 @@
 # Tests for shared auras helpers and CLI dispatch in auras.sh
 #
 
+# Resolve the auras script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -13,6 +21,13 @@ setup_file() {
 	return 0
 }
 
+# Load auras fixtures and isolate HOME for one test
+#
+# Side Effects:
+# - Sources tools/auras/tests/fixtures.sh and runs auras_test_setup
+#
+# Returns:
+# - 0 on success
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
 	auras_test_setup
@@ -20,6 +35,13 @@ setup() {
 	return 0
 }
 
+# Restore HOME after one auras test
+#
+# Side Effects:
+# - Runs auras_home_teardown
+#
+# Returns:
+# - 0 always
 teardown() {
 	auras_home_teardown
 	return 0
@@ -41,9 +63,7 @@ teardown() {
 
 @test "resolve_appimage_path:: resolves relative AppImage directory" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="apps/demoapp.AppImage"
 	local expected="${appdir}/demoapp.AppImage"
 
@@ -55,9 +75,7 @@ teardown() {
 }
 
 @test "resolve_appimage_path:: resolves AppImage name in current directory" {
-	if ! make_appimage "${AURAS_TEST_HOME}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${AURAS_TEST_HOME}" "demoapp.AppImage" || return 1
 	local expected="${AURAS_TEST_HOME}/demoapp.AppImage"
 
 	cd "${AURAS_TEST_HOME}"
@@ -77,9 +95,7 @@ teardown() {
 
 @test "validate_appimage_path:: accepts executable absolute AppImage path" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run validate_appimage_path "${appimage}" "validate_appimage_path"
@@ -125,9 +141,7 @@ teardown() {
 
 @test "validate_appimage_path:: accepts a path with a space" {
 	local appdir="${AURAS_TEST_HOME}/my apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run validate_appimage_path "${appimage}" "validate_appimage_path"
@@ -161,9 +175,7 @@ teardown() {
 
 @test "prepare_appimage_path:: resolves relative AppImage path" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="apps/demoapp.AppImage"
 	local expected="${appdir}/demoapp.AppImage"
 
@@ -181,9 +193,7 @@ teardown() {
 }
 
 @test "desktop_entry_is_auras_managed:: accepts current marker and version" {
-	if ! make_managed_desktop "demoapp"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" || return 1
 
 	run desktop_entry_is_auras_managed "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$status" -eq 0 ]]
@@ -214,9 +224,7 @@ teardown() {
 }
 
 @test "desktop_entry_exec_path:: parses quoted Exec with field code" {
-	if ! make_managed_desktop "demoapp" "/tmp/demoapp.AppImage"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" "/tmp/demoapp.AppImage" || return 1
 
 	run desktop_entry_exec_path "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$status" -eq 0 ]]
@@ -224,9 +232,7 @@ teardown() {
 }
 
 @test "desktop_entry_exec_path:: parses quoted Exec with spaces in path" {
-	if ! make_managed_desktop "demoapp" "/tmp/my apps/demoapp.AppImage"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" "/tmp/my apps/demoapp.AppImage" || return 1
 
 	run desktop_entry_exec_path "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$status" -eq 0 ]]
@@ -265,9 +271,7 @@ teardown() {
 	printf '# decoy\n' >"${other_root}/zangarmarsh.sh"
 
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run env HOME="${HOME}" ZANGARMARSH_ROOT="${other_root}" \
@@ -287,9 +291,7 @@ teardown() {
 
 @test "main:: accepts short mode flags -b and -d" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run bash "$SCRIPT" -b demoapp -a "${appimage}"
@@ -298,12 +300,8 @@ teardown() {
 	[[ -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${appimage}" ]]
 
-	if ! make_managed_desktop "curseforge" "${appimage}"; then
-		return 1
-	fi
-	if ! make_managed_bin_link "curseforge" "${appimage}"; then
-		return 1
-	fi
+	make_managed_desktop "curseforge" "${appimage}" || return 1
+	make_managed_bin_link "curseforge" "${appimage}" || return 1
 
 	run bash "$SCRIPT" -d curseforge
 	[[ "$status" -eq 0 ]]

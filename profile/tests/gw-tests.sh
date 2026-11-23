@@ -3,6 +3,14 @@
 # Test file for gw function in profile/functions.sh
 # Uses isolated temp git repos only. Never run gw shortcut tests from the real checkout cwd.
 
+# Resolve the functions script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -39,6 +47,14 @@ setup() {
 	return 0
 }
 
+# Remove worktrees under TEST_DIR, then delete TEST_DIR
+#
+# Side Effects:
+# - Force-removes git worktrees rooted under TEST_DIR
+# - Deletes TEST_DIR
+#
+# Returns:
+# - 0 always
 teardown() {
 	if [[ -n "${TEST_DIR}" && -d "${TEST_DIR}" ]]; then
 		local git_root
@@ -69,9 +85,7 @@ teardown() {
 	local worktree_dir="${TEST_DIR}/add-root"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_git_repo "${repo_dir}"; then
-		return 1
-	fi
+	create_mock_git_repo "${repo_dir}" || return 1
 	cd "${repo_dir}" || return 1
 
 	run gw add "${worktree_dir}" HEAD
@@ -84,9 +98,7 @@ teardown() {
 	local worktree_dir="${TEST_DIR}/add-subdir"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_git_repo "${repo_dir}"; then
-		return 1
-	fi
+	create_mock_git_repo "${repo_dir}" || return 1
 	mkdir -p "${repo_dir}/subdir"
 	cd "${repo_dir}/subdir" || return 1
 
@@ -100,12 +112,8 @@ teardown() {
 	local worktree_dir="${TEST_DIR}/remove-me"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_git_repo "${repo_dir}"; then
-		return 1
-	fi
-	if ! git -C "${repo_dir}" worktree add "${worktree_dir}" HEAD >/dev/null 2>&1; then
-		return 1
-	fi
+	create_mock_git_repo "${repo_dir}" || return 1
+	git -C "${repo_dir}" worktree add "${worktree_dir}" HEAD >/dev/null 2>&1 || return 1
 	cd "${repo_dir}" || return 1
 
 	run gw remove "${worktree_dir}"
@@ -118,9 +126,7 @@ teardown() {
 	local worktree_dir="${repo_dir}/../feature-one"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_git_repo "${repo_dir}"; then
-		return 1
-	fi
+	create_mock_git_repo "${repo_dir}" || return 1
 	local current_branch
 	current_branch="$(git -C "${repo_dir}" branch --show-current)"
 	cd "${repo_dir}" || return 1
@@ -137,19 +143,11 @@ teardown() {
 	local worktree_dir="${repo_dir}/../feature-two"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_git_repo "${repo_dir}"; then
-		return 1
-	fi
-	if ! git -C "${repo_dir}" checkout -b base-branch >/dev/null 2>&1; then
-		return 1
-	fi
+	create_mock_git_repo "${repo_dir}" || return 1
+	git -C "${repo_dir}" checkout -b base-branch >/dev/null 2>&1 || return 1
 	echo "base content" >"${repo_dir}/base_file"
-	if ! git -C "${repo_dir}" add base_file >/dev/null 2>&1; then
-		return 1
-	fi
-	if ! git -C "${repo_dir}" commit -m "Base commit" >/dev/null 2>&1; then
-		return 1
-	fi
+	git -C "${repo_dir}" add base_file >/dev/null 2>&1 || return 1
+	git -C "${repo_dir}" commit -m "Base commit" >/dev/null 2>&1 || return 1
 	cd "${repo_dir}" || return 1
 
 	run gw feature-two base-branch
@@ -160,9 +158,7 @@ teardown() {
 }
 
 @test "gw:: fails when shortcut receives too many arguments" {
-	if ! create_mock_git_repo "${TEST_DIR}"; then
-		return 1
-	fi
+	create_mock_git_repo "${TEST_DIR}" || return 1
 	cd "${TEST_DIR}" || return 1
 
 	run gw feature-three base-branch extra-arg
@@ -171,9 +167,7 @@ teardown() {
 }
 
 @test "gw:: rejects a name that leaves the sibling directory" {
-	if ! create_mock_git_repo "${TEST_DIR}"; then
-		return 1
-	fi
+	create_mock_git_repo "${TEST_DIR}" || return 1
 	cd "${TEST_DIR}" || return 1
 
 	run gw "../outside"
@@ -182,9 +176,7 @@ teardown() {
 }
 
 @test "gw:: rejects a name that starts with a dash" {
-	if ! create_mock_git_repo "${TEST_DIR}"; then
-		return 1
-	fi
+	create_mock_git_repo "${TEST_DIR}" || return 1
 	cd "${TEST_DIR}" || return 1
 
 	local dashed_name="-feature"
@@ -195,9 +187,7 @@ teardown() {
 }
 
 @test "gw:: fails when no shortcut name is provided" {
-	if ! create_mock_git_repo "${TEST_DIR}"; then
-		return 1
-	fi
+	create_mock_git_repo "${TEST_DIR}" || return 1
 	cd "${TEST_DIR}" || return 1
 
 	run gw

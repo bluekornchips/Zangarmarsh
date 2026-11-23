@@ -39,7 +39,7 @@ fi
 ZANGARMARSH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 export ZANGARMARSH_ROOT
 
-source "${ZANGARMARSH_ROOT}/tools/lib/platform.sh"
+source "${ZANGARMARSH_ROOT}/tools/lib/platform.sh" || return 1
 if ! apply_platform_env; then
 	echo "zangarmarsh:: Failed to detect platform" >&2
 	return 1
@@ -84,6 +84,9 @@ if ! load_common_components; then
 	echo "zangarmarsh:: Failed to load common components" >&2
 	return 1
 fi
+
+unset -f load_common_components
+unset COMMON_FILES
 
 source "${ZANGARMARSH_ROOT}/tools/tools.sh" || {
 	echo "zangarmarsh:: Failed to source tools/tools.sh" >&2

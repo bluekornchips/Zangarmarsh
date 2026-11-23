@@ -8,11 +8,39 @@ _TRILLIAX_SCRIPT="${BASH_SOURCE[0]:-$0}"
 _TRILLIAX_DIR="$(cd "$(dirname "${_TRILLIAX_SCRIPT}")" && pwd)"
 # Shared helpers. Top-level source so both direct runs and bats sourcing get them.
 # shellcheck source=../lib/repo.sh
-source "${_TRILLIAX_DIR}/../lib/repo.sh"
+source "${_TRILLIAX_DIR}/../lib/repo.sh" || return 1
 
 ENABLED_TARGETS=()
 ALL_TARGETS=(cursor python node fs)
 DEFAULT_MAX_DEPTH=10
+
+# Validate MAX_DEPTH is a non-negative integer
+#
+# Inputs:
+# - $1 label, prefix for error messages
+#
+# Reads environment:
+# - MAX_DEPTH, optional; falls back to DEFAULT_MAX_DEPTH
+#
+# Outputs:
+# - Validated max depth on stdout
+#
+# Returns:
+# - 0 when MAX_DEPTH is a non-negative integer
+# - 1 otherwise
+_trilliax_max_depth() {
+	local label="${1:-trilliax}"
+	local max_depth="${MAX_DEPTH:-${DEFAULT_MAX_DEPTH}}"
+
+	if [[ ! "${max_depth}" =~ ^[0-9]+$ ]]; then
+		echo "${label}:: MAX_DEPTH must be an integer" >&2
+		return 1
+	fi
+
+	printf '%s\n' "${max_depth}"
+
+	return 0
+}
 
 # Display usage information
 #
@@ -45,7 +73,7 @@ ENVIRONMENT VARIABLES:
 CLEANUP OPERATIONS:
   - .cursor directories (recursively)
   - Python files (virtual environments, cache files, compiled files)
-  - Node.js files (node_modules, npm cache directories, debug logs)
+  - Node.js files (node_modules, npm cache directories, debug and Yarn error logs)
   - Empty directories (recursively removes all empty directories up to ${DEFAULT_MAX_DEPTH} levels deep)
 
 EXAMPLES:
@@ -93,7 +121,7 @@ validate_targets() {
 		return 1
 	fi
 
-	local requested_targets
+	local requested_targets=()
 	IFS=',' read -ra requested_targets <<<"${targets_string}"
 
 	local target
@@ -162,11 +190,8 @@ execute_clean() {
 		return 1
 	fi
 
-	local max_depth="${MAX_DEPTH:-${DEFAULT_MAX_DEPTH}}"
-	if [[ ! "${max_depth}" =~ ^[0-9]+$ ]]; then
-		echo "${function_name}:: MAX_DEPTH must be an integer" >&2
-		return 1
-	fi
+	local max_depth
+	max_depth="$(_trilliax_max_depth "${function_name}")" || return 1
 
 	local list_file
 	list_file="$(mktemp "${TMPDIR:-/tmp}/trilliax-find.XXXXXX")" || {
@@ -174,8 +199,14 @@ execute_clean() {
 		return 1
 	}
 
-	if ! find "${target_dir_abs}" -maxdepth "${max_depth}" "${find_args[@]}" -print0 >"${list_file}"; then
-		rm -f "${list_file}"
+	if ! chmod 0600 "${list_file}"; then
+		rm -f -- "${list_file}"
+		echo "${function_name}:: Failed to harden find listing file" >&2
+		return 1
+	fi
+
+	if ! find "${target_dir_abs}" -mindepth 1 -maxdepth "${max_depth}" "${find_args[@]}" -print0 >"${list_file}"; then
+		rm -f -- "${list_file}"
 		echo "${function_name}:: find failed in ${target_dir_abs}" >&2
 		return 1
 	fi
@@ -183,11 +214,6 @@ execute_clean() {
 	local errors=0
 	local item
 	while IFS= read -r -d '' item; do
-		# find also reports the root itself when it matches the expression
-		if [[ "${item}" == "${target_dir_abs}" ]]; then
-			continue
-		fi
-
 		# Never remove anything outside the target tree
 		if [[ "${item}" != "${target_dir_abs}/"* ]]; then
 			continue
@@ -198,13 +224,13 @@ execute_clean() {
 			continue
 		fi
 
-		if ! rm -rf "${item}"; then
+		if ! rm -rf -- "${item}"; then
 			echo "${function_name}:: Failed to remove: ${item}" >&2
 			errors=$((errors + 1))
 		fi
 	done <"${list_file}"
 
-	rm -f "${list_file}"
+	rm -f -- "${list_file}"
 	((errors == 0)) || return 1
 
 	return 0
@@ -224,9 +250,7 @@ _trilliax_dir_empty_after_removals() {
 	local removed_list="$2"
 	local child
 	while IFS= read -r -d '' child; do
-		if ! grep -Fxq "${child}" "${removed_list}"; then
-			return 1
-		fi
+		grep -Fxq -- "${child}" "${removed_list}" || return 1
 	done < <(find "${dir}" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
 
 	return 0
@@ -249,45 +273,69 @@ clean_fs() {
 
 	echo "clean_fs:: Cleaning empty directories."
 
-	local max_depth="${MAX_DEPTH:-${DEFAULT_MAX_DEPTH}}"
-	if [[ ! "${max_depth}" =~ ^[0-9]+$ ]]; then
-		echo "clean_fs:: MAX_DEPTH must be an integer" >&2
+	if [[ -z "${target_dir}" ]]; then
+		echo "clean_fs:: target_dir is required" >&2
 		return 1
 	fi
 
-	if [[ "${DRY_RUN:-}" == "true" ]]; then
-		local dir_list
-		dir_list="$(mktemp "${TMPDIR:-/tmp}/trilliax-fs-dirs.XXXXXX")" || {
-			echo "clean_fs:: Failed to create directory listing file" >&2
-			return 1
-		}
+	local target_dir_abs
+	target_dir_abs="$(absolute_dir_of "${target_dir}")" || return 1
 
-		local removed_list
-		removed_list="$(mktemp "${TMPDIR:-/tmp}/trilliax-fs-removed.XXXXXX")" || {
-			rm -f "${dir_list}"
-			echo "clean_fs:: Failed to create removal listing file" >&2
-			return 1
-		}
+	local max_depth
+	max_depth="$(_trilliax_max_depth "clean_fs")" || return 1
 
-		if ! find "${target_dir}" -mindepth 1 -maxdepth "${max_depth}" -depth -type d -print0 >"${dir_list}"; then
-			rm -f "${dir_list}" "${removed_list}"
-			echo "clean_fs:: find failed in ${target_dir}" >&2
-			return 1
-		fi
+	local dir_list
+	dir_list="$(mktemp "${TMPDIR:-/tmp}/trilliax-fs-dirs.XXXXXX")" || {
+		echo "clean_fs:: Failed to create directory listing file" >&2
+		return 1
+	}
 
-		local dir
-		while IFS= read -r -d '' dir; do
-			if _trilliax_dir_empty_after_removals "${dir}" "${removed_list}"; then
-				echo "clean_fs:: Would remove: ${dir}"
-				printf '%s\n' "${dir}" >>"${removed_list}"
-			fi
-		done <"${dir_list}"
-
-		rm -f "${dir_list}" "${removed_list}"
-		return 0
+	if ! chmod 0600 "${dir_list}"; then
+		rm -f -- "${dir_list}"
+		echo "clean_fs:: Failed to harden directory listing file" >&2
+		return 1
 	fi
 
-	find "${target_dir}" -mindepth 1 -maxdepth "${max_depth}" -depth -type d -empty -exec rmdir {} \; || return 1
+	local removed_list
+	removed_list="$(mktemp "${TMPDIR:-/tmp}/trilliax-fs-removed.XXXXXX")" || {
+		rm -f -- "${dir_list}"
+		echo "clean_fs:: Failed to create removal listing file" >&2
+		return 1
+	}
+
+	if ! chmod 0600 "${removed_list}"; then
+		rm -f -- "${dir_list}" "${removed_list}"
+		echo "clean_fs:: Failed to harden removal listing file" >&2
+		return 1
+	fi
+
+	if ! find "${target_dir_abs}" -mindepth 1 -maxdepth "${max_depth}" -depth -type d -print0 >"${dir_list}"; then
+		rm -f -- "${dir_list}" "${removed_list}"
+		echo "clean_fs:: find failed in ${target_dir_abs}" >&2
+		return 1
+	fi
+
+	local errors=0
+	local dir
+	while IFS= read -r -d '' dir; do
+		if _trilliax_dir_empty_after_removals "${dir}" "${removed_list}"; then
+			if [[ "${DRY_RUN:-}" == "true" ]]; then
+				echo "clean_fs:: Would remove: ${dir}"
+				printf '%s\n' "${dir}" >>"${removed_list}"
+				continue
+			fi
+
+			if rmdir -- "${dir}"; then
+				printf '%s\n' "${dir}" >>"${removed_list}"
+			else
+				echo "clean_fs:: Failed to remove: ${dir}" >&2
+				errors=$((errors + 1))
+			fi
+		fi
+	done <"${dir_list}"
+
+	rm -f -- "${dir_list}" "${removed_list}"
+	((errors == 0)) || return 1
 
 	return 0
 }
@@ -308,7 +356,7 @@ clean_cursor() {
 
 	echo "clean_cursor:: Cleaning .cursor directories."
 
-	execute_clean "clean_cursor" "${target_dir}" -type d -name ".cursor" || return 1
+	execute_clean "clean_cursor" "${target_dir}" -type d -name ".cursor" -prune || return 1
 
 	return 0
 }
@@ -331,11 +379,8 @@ clean_python() {
 
 	execute_clean "clean_python" "${target_dir}" \
 		\( \
-		-type d -name "venv" \
-		-o -type d -name ".venv" \
-		-o -type d -name "__pycache__" \
-		-o -name "*.pyc" \
-		-o -name "*.pyo" \
+		\( -type d \( -name "venv" -o -name ".venv" -o -name "__pycache__" \) -prune \) \
+		-o \( -name "*.pyc" -o -name "*.pyo" \) \
 		\) || return 1
 
 	return 0
@@ -347,7 +392,7 @@ clean_python() {
 # - $1, target_dir, directory to clean Node.js files from
 #
 # Side Effects:
-# - Removes node_modules directories, npm cache directories, and debug logs
+# - Removes node_modules directories, npm cache directories, and debug and Yarn error logs
 #
 # Returns:
 # - 0 on success
@@ -359,11 +404,8 @@ clean_node() {
 
 	execute_clean "clean_node" "${target_dir}" \
 		\( \
-		-type d -name "node_modules" \
-		-o -type d -name ".npm" \
-		-o -name "npm-debug.log*" \
-		-o -name "yarn-debug.log*" \
-		-o -name "yarn-error.log*" \
+		\( -type d \( -name "node_modules" -o -name ".npm" \) -prune \) \
+		-o \( -name "npm-debug.log*" -o -name "yarn-debug.log*" -o -name "yarn-error.log*" \) \
 		\) || return 1
 
 	return 0
@@ -445,6 +487,11 @@ run_trilliax() {
 
 	target_dir="$(absolute_dir_of "${target_dir}")" || return 1
 
+	if [[ -z "${HOME:-}" ]]; then
+		echo "run_trilliax:: HOME is required" >&2
+		return 1
+	fi
+
 	# Compare physical paths so a symlinked HOME or --dir cannot bypass the guard.
 	local home_real
 	home_real="$(cd "${HOME}" && pwd -P)" || return 1
@@ -462,7 +509,7 @@ run_trilliax() {
 
 	echo "run_trilliax:: Apologies for the mess master, I shall tidy up immediately."
 
-	MAX_DEPTH="${MAX_DEPTH:-${DEFAULT_MAX_DEPTH}}"
+	MAX_DEPTH="$(_trilliax_max_depth "run_trilliax")" || return 1
 	export MAX_DEPTH
 
 	echo "run_trilliax:: Cleaning directory: ${target_dir}"

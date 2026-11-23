@@ -3,6 +3,14 @@
 # Tests for profile/bash/profile.sh
 #
 
+# Resolve the bash profile script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1

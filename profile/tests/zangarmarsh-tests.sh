@@ -3,6 +3,14 @@
 # Unit and integration tests for zangarmarsh.sh
 #
 
+# Resolve the zangarmarsh entry script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -34,6 +42,13 @@ setup() {
 	return 0
 }
 
+# Remove the per-test TEST_DIR
+#
+# Side Effects:
+# - Deletes TEST_DIR
+#
+# Returns:
+# - 0 always
 teardown() {
 	rm -rf "${TEST_DIR}"
 	return 0
@@ -102,9 +117,7 @@ teardown() {
 	expected_root="$(cd "$(dirname "${SCRIPT}")" && pwd)"
 
 	mkdir -p "${other_repo}"
-	if ! create_mock_worktree "${other_repo}" "${other_worktree}" "other-branch"; then
-		return 1
-	fi
+	create_mock_worktree "${other_repo}" "${other_worktree}" "other-branch" || return 1
 
 	run bash --noprofile --norc -c "
 		cd '${other_worktree}' || exit 1

@@ -78,16 +78,6 @@ _auras_require_single_mode() {
 }
 
 main() {
-	if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-		usage
-		return 0
-	fi
-
-	if [[ "$(uname -s)" != "Linux" ]]; then
-		echo "main:: auras requires Linux" >&2
-		return 1
-	fi
-
 	# Auras has no dry-run flag, so an inherited DRY_RUN must not skip its writes.
 	DRY_RUN=false
 
@@ -145,20 +135,25 @@ main() {
 		return 1
 	fi
 
+	if [[ "$(uname -s)" != "Linux" ]]; then
+		echo "main:: auras requires Linux" >&2
+		return 1
+	fi
+
 	case "${mode}" in
 	buff)
 		buff_main "${app_stem}" "${appimage_path}"
-		return $?
 		;;
 	debuff)
 		debuff_main "${app_stem}" "${appimage_path}"
-		return $?
 		;;
 	*)
 		echo "main:: unknown mode '${mode}'" >&2
 		return 1
 		;;
 	esac
+
+	return $?
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

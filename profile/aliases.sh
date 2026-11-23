@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # AWS
 alias awsume=". awsume"
 alias awsor="aws-sso-util login --force-refresh"

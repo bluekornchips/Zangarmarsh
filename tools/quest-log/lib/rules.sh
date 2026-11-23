@@ -3,7 +3,7 @@
 # Quest-log Cursor user-rules install and uninstall helpers
 #
 
-source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh"
+source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh" || return 1
 
 # Print the Cursor user-rules directory after owned_path accepts it
 #
@@ -20,6 +20,7 @@ quest_log_rules_dir() {
 	local rules_dir="${HOME:-}/.cursor/rules"
 	owned_path "${rules_dir}" "${HOME:-}/.cursor" "quest_log_rules_dir" || return 1
 	printf '%s\n' "${rules_dir}"
+
 	return 0
 }
 

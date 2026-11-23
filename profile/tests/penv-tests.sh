@@ -2,6 +2,14 @@
 
 # Test file for penv function in profile/functions.sh
 
+# Resolve the functions script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -55,7 +63,23 @@ EOF
 # Returns:
 # - 0 always
 mock_fast_venv() {
+	# Answer --version and create a fake venv without calling host python3
+	#
+	# Inputs:
+	# - $@, python3 arguments from penv
+	#
+	# Side Effects:
+	# - Creates env_dir/bin/activate, python, and python3 when invoked as -m venv
+	#
+	# Returns:
+	# - 0 for --version and -m venv
+	# - 1 for any other argument list
 	python3() {
+		if [[ "${1:-}" == "--version" ]]; then
+			echo "Python 3.12.0"
+			return 0
+		fi
+
 		if [[ "${1:-}" == "-m" && "${2:-}" == "venv" ]]; then
 			local env_dir="${3:-.venv}"
 			mkdir -p "${env_dir}/bin"
@@ -71,7 +95,8 @@ EOF
 			return 0
 		fi
 
-		command python3 "$@"
+		echo "python3:: unexpected args: $*" >&2
+		return 1
 	}
 
 	export -f python3
@@ -113,6 +138,13 @@ setup() {
 	return 0
 }
 
+# Remove the per-test TEST_DIR
+#
+# Side Effects:
+# - Deletes TEST_DIR
+#
+# Returns:
+# - 0 always
 teardown() {
 	rm -rf "$TEST_DIR"
 	return 0
@@ -182,9 +214,7 @@ teardown() {
 	touch .venv/original_file
 
 	# Call without bats run so VIRTUAL_ENV stays in this shell if penv activated.
-	if ! penv; then
-		return 1
-	fi
+	penv || return 1
 
 	[[ -f ".venv/original_file" ]]
 	[[ -z "${VIRTUAL_ENV:-}" ]]
@@ -192,9 +222,7 @@ teardown() {
 
 @test "penv:: activates after creating a new virtual environment" {
 	# Call without bats run so activation is visible in this shell.
-	if ! penv; then
-		return 1
-	fi
+	penv || return 1
 
 	[[ -n "${VIRTUAL_ENV:-}" ]]
 	[[ "${VIRTUAL_ENV}" == "${TEST_DIR}/.venv" ]]
@@ -221,9 +249,7 @@ teardown() {
 }
 
 @test "integration:: penv installs dependencies from pyproject.toml" {
-	if ! create_mock_dependency_file "pyproject"; then
-		return 1
-	fi
+	create_mock_dependency_file "pyproject" || return 1
 	local mock_bin="${BATS_TEST_TMPDIR}/uv-mock-bin"
 	mkdir -p "${mock_bin}"
 	printf '#!/usr/bin/env bash\nexit 0\n' >"${mock_bin}/uv"
@@ -234,13 +260,15 @@ teardown() {
 }
 
 @test "integration:: penv uses locked uv sync when uv.lock exists" {
-	if ! create_mock_dependency_file "pyproject"; then
-		return 1
-	fi
+	create_mock_dependency_file "pyproject" || return 1
 	touch uv.lock
 	local mock_bin="${BATS_TEST_TMPDIR}/uv-lock-mock-bin"
 	mkdir -p "${mock_bin}"
-	printf '#!/usr/bin/env bash\nexit 0\n' >"${mock_bin}/uv"
+	cat >"${mock_bin}/uv" <<'EOF'
+#!/usr/bin/env bash
+[[ "${1:-}" == "sync" && "${2:-}" == "--active" && "${3:-}" == "--locked" ]] || exit 1
+exit 0
+EOF
 	chmod +x "${mock_bin}/uv"
 	PATH="${mock_bin}:${PATH}" run penv
 	[[ "$status" -eq 0 ]]
@@ -325,5 +353,5 @@ teardown() {
 	"
 	[[ "${status}" -eq 1 ]]
 	echo "${output}" | grep -q "penv:: python9.99 not found"
-	echo "${output}" | grep -qv "no matches found"
+	! grep -q "no matches found" <<<"${output}"
 }

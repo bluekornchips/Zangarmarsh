@@ -4,6 +4,14 @@
 # Tests the trilliax cleanup script functionality
 #
 
+# Resolve the trilliax script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -25,7 +33,7 @@ setup_file() {
 # - 1 when the script cannot be sourced or HOME cannot be created
 setup() {
 	source "${GIT_ROOT}/tests/fixtures.sh"
-	source_for_test "$SCRIPT" || return 1
+	source "$SCRIPT" || return 1
 	use_temp_home || return 1
 
 	TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/trilliax-test.XXXXXX")"
@@ -43,6 +51,13 @@ setup() {
 	return 0
 }
 
+# Remove the per-test TEST_DIR
+#
+# Side Effects:
+# - Deletes TEST_DIR when it exists
+#
+# Returns:
+# - 0 always
 teardown() {
 	[[ -d "$TEST_DIR" ]] && rm -rf "$TEST_DIR"
 	return 0
@@ -221,8 +236,8 @@ teardown() {
 	[[ "$status" -eq 0 ]]
 	echo "$output" | grep -q "clean_cursor:: Cleaning .cursor directories."
 	echo "$output" | grep -q "Would remove:"
-	echo "$output" | grep -q "clean_python:: Cleaning Python files." && false || true
-	echo "$output" | grep -q "clean_node:: Cleaning Node.js files." && false || true
+	! grep -q "clean_python:: Cleaning Python files." <<<"${output}"
+	! grep -q "clean_node:: Cleaning Node.js files." <<<"${output}"
 }
 
 @test "validate_targets:: accepts --targets option with multiple targets" {
@@ -230,15 +245,15 @@ teardown() {
 	[[ "$status" -eq 0 ]]
 	echo "$output" | grep -q "clean_cursor:: Cleaning .cursor directories."
 	echo "$output" | grep -q "clean_python:: Cleaning Python files."
-	echo "$output" | grep -q "clean_node:: Cleaning Node.js files." && false || true
+	! grep -q "clean_node:: Cleaning Node.js files." <<<"${output}"
 }
 
 @test "validate_targets:: accepts -t option shorthand" {
 	run "$SCRIPT" -t python "$TEST_CLEANUP_DIR"
 	[[ "$status" -eq 0 ]]
 	echo "$output" | grep -q "clean_python:: Cleaning Python files."
-	echo "$output" | grep -q "clean_cursor:: Cleaning .cursor directories." && false || true
-	echo "$output" | grep -q "clean_node:: Cleaning Node.js files." && false || true
+	! grep -q "clean_cursor:: Cleaning .cursor directories." <<<"${output}"
+	! grep -q "clean_node:: Cleaning Node.js files." <<<"${output}"
 }
 
 @test "validate_targets:: handles --targets with all targets" {
@@ -426,9 +441,15 @@ teardown() {
 	TRILLIAX_SIBLING="${sibling}"
 	export TRILLIAX_SIBLING
 
+	# Emit a sibling path that shares the target prefix
+	#
+	# Outputs:
+	# - One NUL-terminated path under TRILLIAX_SIBLING
+	#
+	# Returns:
+	# - 0 always
 	find() {
 		printf '%s\0' "${TRILLIAX_SIBLING}/keep.txt"
-
 		return 0
 	}
 
@@ -469,9 +490,15 @@ teardown() {
 	local test_dir="$TEST_CLEANUP_DIR"
 	mkdir -p "$test_dir/empty_fail"
 
+	# Force every rm call to fail
+	#
+	# Side Effects:
+	# - Writes a failure message to stderr
+	#
+	# Returns:
+	# - 1 always
 	rm() {
 		echo "rm mocked failure" >&2
-
 		return 1
 	}
 

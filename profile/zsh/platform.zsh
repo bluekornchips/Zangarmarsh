@@ -10,11 +10,15 @@ fi
 
 # Prepend each existing bin directory that is not already on PATH. The last
 # directory in the list ends up first, so Homebrew wins over /usr/local.
-for path_dir in /usr/local/sbin /usr/local/bin /opt/homebrew/bin; do
-	if [[ -d "${path_dir}" && ":${PATH}:" != *":${path_dir}:"* ]]; then
-		PATH="${path_dir}:${PATH}"
-	fi
-done
+() {
+	typeset -U path
+	local path_dir
+	for path_dir in /usr/local/sbin /usr/local/bin /opt/homebrew/bin; do
+		if [[ -d "${path_dir}" && ":${PATH}:" != *":${path_dir}:"* ]]; then
+			PATH="${path_dir}:${PATH}"
+		fi
+	done
+}
 
 case "${PLATFORM_OS}" in
 macos)

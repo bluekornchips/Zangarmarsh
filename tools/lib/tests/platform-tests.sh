@@ -3,6 +3,14 @@
 # Tests for tools/lib/platform.sh
 #
 
+# Resolve the platform library path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -13,6 +21,13 @@ setup_file() {
 	return 0
 }
 
+# Clear PLATFORM exports and source the platform library
+#
+# Side Effects:
+# - Unsets PLATFORM and PLATFORM_OS, then sources SCRIPT
+#
+# Returns:
+# - 0 on success
 setup() {
 	unset PLATFORM
 	unset PLATFORM_OS
@@ -42,10 +57,15 @@ setup() {
 	[[ "$output" == "linux" ]]
 }
 
+@test "detect_platform_os:: returns macos or linux" {
+
+	run detect_platform_os
+	[[ "$status" -eq 0 ]]
+	[[ "$output" == "macos" || "$output" == "linux" ]]
+}
+
 @test "apply_platform_env:: exports PLATFORM and PLATFORM_OS" {
-	if ! apply_platform_env; then
-		return 1
-	fi
+	apply_platform_env || return 1
 
 	[[ -n "${PLATFORM}" ]]
 	[[ "${PLATFORM_OS}" == "macos" || "${PLATFORM_OS}" == "linux" ]]
@@ -57,9 +77,7 @@ setup() {
 	export PLATFORM
 	export PLATFORM_OS
 
-	if ! apply_platform_env; then
-		return 1
-	fi
+	apply_platform_env || return 1
 
 	[[ "${PLATFORM}" == "$(_detect_platform)" ]]
 	[[ "${PLATFORM_OS}" == "$(platform_os_from_id "${PLATFORM}")" ]]

@@ -62,8 +62,8 @@ quest_log_test_setup() {
 	quest_log_test_home "quest-log-test"
 
 	cd "${ZANGARMARSH_ROOT}" || return 1
-	source_for_test "${SCRIPT}" || return 1
-	source_for_test "${QUEST_LOG_ROOT}/lib/apply.sh" || return 1
+	source "${SCRIPT}" || return 1
+	source "${QUEST_LOG_ROOT}/lib/apply.sh" || return 1
 
 	cd "${TEST_TEMP_DIR}" || {
 		cd "${return_dir}" || true
@@ -100,7 +100,7 @@ if [[ "${1:-}" == "-s" ]]; then
 	echo "Darwin"
 	exit 0
 fi
-exec /usr/bin/uname "$@"
+/usr/bin/uname "$@"
 EOF
 	chmod +x "${mock_bin}/uname"
 
@@ -211,7 +211,6 @@ EOF
 	# - 1 always
 	sync_cursor_user_settings() {
 		echo "sync_cursor_user_settings:: forced failure" >&2
-
 		return 1
 	}
 
@@ -350,15 +349,15 @@ EOF
 	echo "${output}" | grep -Fq "quest-log: complete"
 }
 
-@test "write_if_changed:: returns failure when the target directory is not writable" {
+@test "write_atomic:: returns failure when the target directory is not writable" {
 	local target_dir="${TEST_TEMP_DIR}/readonly-dir"
 	local target="${target_dir}/settings.json"
 	mkdir -p "${target_dir}"
 	chmod a-w "${target_dir}"
 
-	run write_if_changed "${target}" '{"ok":true}' "write_if_changed"
+	run write_atomic "${target}" "" "write_atomic" <<<"{\"ok\":true}"
 	local write_status="${status}"
 	chmod u+w "${target_dir}"
 	[[ "${write_status}" -eq 1 ]]
-	echo "${output}" | grep -q "write_if_changed:: Failed to create staging file"
+	echo "${output}" | grep -q "write_atomic:: Failed to create temporary file"
 }

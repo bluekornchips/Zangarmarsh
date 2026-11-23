@@ -43,6 +43,22 @@ _prompt_git_from_head() {
 	local head_file
 	local head_content
 
+	if [[ -n "${GIT_DIR:-}" ]]; then
+		git_dir="${GIT_DIR}"
+		head_file="${git_dir}/HEAD"
+		[[ -f "${head_file}" ]] || return 1
+		head_content="$(<"${head_file}")" || return 1
+		head_content="${head_content%%$'\n'*}"
+		if [[ "${head_content}" == ref:\ refs/heads/* ]]; then
+			print -r -- "${head_content#ref: refs/heads/}"
+			return 0
+		fi
+
+		((${#head_content} >= 7)) || return 1
+		print -r -- "${head_content[1,7]}"
+		return 0
+	fi
+
 	while [[ -n "${dir}" ]]; do
 		if [[ -f "${dir}/.git" ]]; then
 			gitdir_line="$(<"${dir}/.git")" || return 1
@@ -60,19 +76,13 @@ _prompt_git_from_head() {
 		elif [[ -d "${dir}/.git" ]]; then
 			git_dir="${dir}/.git"
 		else
-			if [[ "${dir}" == "/" ]]; then
-				return 1
-			fi
-
+			[[ "${dir}" == "/" ]] && return 2
 			dir="${dir:h}"
 			continue
 		fi
 
 		head_file="${git_dir}/HEAD"
-		if [[ ! -f "${head_file}" ]]; then
-			return 1
-		fi
-
+		[[ -f "${head_file}" ]] || return 1
 		head_content="$(<"${head_file}")" || return 1
 		head_content="${head_content%%$'\n'*}"
 		if [[ "${head_content}" == ref:\ refs/heads/* ]]; then
@@ -80,15 +90,12 @@ _prompt_git_from_head() {
 			return 0
 		fi
 
-		if ((${#head_content} >= 7)); then
-			print -r -- "${head_content[1,7]}"
-			return 0
-		fi
-
-		return 1
+		((${#head_content} >= 7)) || return 1
+		print -r -- "${head_content[1,7]}"
+		return 0
 	done
 
-	return 1
+	return 2
 }
 
 # Resolve git branch suffix for the prompt, HEAD builtins then git fallback.
@@ -100,13 +107,17 @@ _prompt_git_from_head() {
 # - 0 always
 _prompt_git_info() {
 	local branch
-	branch="$(_prompt_git_from_head)" && {
+	local head_status=0
+	branch="$(_prompt_git_from_head)" || head_status=$?
+	if [[ "${head_status}" -eq 0 ]]; then
+		branch="${branch//\%/%%}"
 		[[ -n "${branch}" ]] && print -r -- " (${branch})"
 		return 0
-	}
+	fi
 
-	if command -v git >/dev/null 2>&1; then
-		branch="$(git branch --show-current 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
+	if [[ "${head_status}" -eq 1 ]] && command -v git >/dev/null 2>&1; then
+		branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
+		branch="${branch//\%/%%}"
 		[[ -n "${branch}" ]] && print -r -- " (${branch})"
 	fi
 
@@ -127,6 +138,7 @@ build_prompt() {
 		local kube_ctx=""
 		if [[ -n "${_prompt_kubectl}" ]]; then
 			kube_ctx="$("${_prompt_kubectl}" config current-context 2>/dev/null)"
+			kube_ctx="${kube_ctx//\%/%%}"
 		fi
 
 		[[ -n "${kube_ctx}" ]] && prompt="${prompt}${CYAN}${kube_ctx}${RESET}"
@@ -143,6 +155,7 @@ build_prompt() {
 				username="${username:0:1}"
 			fi
 
+			username="${username//\%/%%}"
 			prompt="${prompt} ${BLUE}${username}${RESET}"
 		fi
 
@@ -160,6 +173,7 @@ build_prompt() {
 				hostname="${hostname:0:1}"
 			fi
 
+			hostname="${hostname//\%/%%}"
 			prompt="${prompt}${BLUE}${hostname}${RESET}"
 		fi
 	fi
@@ -168,7 +182,9 @@ build_prompt() {
 		prompt="${prompt}${GREEN}$(_prompt_git_info)${RESET}"
 	fi
 
-	prompt="${prompt} ${BLUE}${PWD/#${HOME}/~}${RESET}"
+	local display_pwd="${PWD/#${HOME}/~}"
+	display_pwd="${display_pwd//\%/%%}"
+	prompt="${prompt} ${BLUE}${display_pwd}${RESET}"
 	prompt="${prompt} ${PROMPT_SYMBOL} "
 
 	print -r -- "${prompt}"

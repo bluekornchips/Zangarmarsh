@@ -3,6 +3,14 @@
 # Tests for debuff.sh removal functions and debuff CLI mode
 #
 
+# Resolve the auras script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -13,6 +21,13 @@ setup_file() {
 	return 0
 }
 
+# Load auras fixtures and isolate HOME for one debuff test
+#
+# Side Effects:
+# - Sources tools/auras/tests/fixtures.sh and runs auras_test_setup
+#
+# Returns:
+# - 0 on success
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
 	auras_test_setup
@@ -20,15 +35,20 @@ setup() {
 	return 0
 }
 
+# Restore HOME after one debuff test
+#
+# Side Effects:
+# - Runs auras_home_teardown
+#
+# Returns:
+# - 0 always
 teardown() {
 	auras_home_teardown
 	return 0
 }
 
 @test "debuff_appimage:: removes an Auras-managed desktop file" {
-	if ! make_managed_desktop "demoapp"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" || return 1
 
 	run debuff_appimage "demoapp"
 	[[ "$status" -eq 0 ]]
@@ -38,16 +58,10 @@ teardown() {
 
 @test "debuff_appimage:: removes matching managed bin symlink" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
-	if ! make_managed_desktop "demoapp" "${appimage}"; then
-		return 1
-	fi
-	if ! make_managed_bin_link "demoapp" "${appimage}"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" "${appimage}" || return 1
+	make_managed_bin_link "demoapp" "${appimage}" || return 1
 
 	run debuff_appimage "demoapp"
 	[[ "$status" -eq 0 ]]
@@ -58,16 +72,10 @@ teardown() {
 
 @test "debuff_appimage:: fails when bin symlink target does not match desktop Exec" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
-	if ! make_managed_desktop "demoapp" "${appimage}"; then
-		return 1
-	fi
-	if ! make_managed_bin_link "demoapp" "/tmp/other.AppImage"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" "${appimage}" || return 1
+	make_managed_bin_link "demoapp" "/tmp/other.AppImage" || return 1
 
 	run debuff_appimage "demoapp"
 	[[ "$status" -eq 1 ]]
@@ -105,16 +113,10 @@ teardown() {
 
 @test "main:: debuff mode removes managed desktop entry and bin symlink" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
-	if ! make_managed_desktop "demoapp" "${appimage}"; then
-		return 1
-	fi
-	if ! make_managed_bin_link "demoapp" "${appimage}"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" "${appimage}" || return 1
+	make_managed_bin_link "demoapp" "${appimage}" || return 1
 
 	run bash "$SCRIPT" --debuff demoapp
 	[[ "$status" -eq 0 ]]

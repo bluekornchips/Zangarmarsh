@@ -107,6 +107,13 @@ write_report() {
 # Defaults
 REQUIRED_COMMANDS=("jq" "curl")
 
+# Display usage information
+#
+# Side Effects:
+# - Writes usage text to stdout
+#
+# Returns:
+# - 0 always
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
@@ -155,6 +162,7 @@ check_dependencies() {
 #
 # Returns:
 # - 0 when token setup is acceptable
+# - 1 when API_TOKEN is too short
 validate_token() {
   if [[ -z "${API_TOKEN:-}" ]]; then
     echo "validate_token:: API_TOKEN not set, skipping API check"
@@ -171,6 +179,14 @@ validate_token() {
   return 0
 }
 
+# Run dependency and token checks
+#
+# Side Effects:
+# - Writes pass or fail messages to stdout or stderr
+#
+# Returns:
+# - 0 when all checks pass
+# - 1 when any check fails
 health_check() {
   local errors=0
 
@@ -232,6 +248,13 @@ fi
 # Tests for bin/example-health-check.sh
 #
 
+# Resolve the script path once for the file
+#
+# Side Effects:
+# - Exports GIT_ROOT and SCRIPT
+#
+# Returns:
+# - 0 on success
 setup_file() {
   GIT_ROOT="$(git rev-parse --show-toplevel || echo "")"
   if [[ -z "${GIT_ROOT}" ]]; then
@@ -249,6 +272,13 @@ setup_file() {
   return 0
 }
 
+# Source the script and clear API_TOKEN for one test
+#
+# Side Effects:
+# - Sources SCRIPT and unsets API_TOKEN
+#
+# Returns:
+# - 0 on success
 setup() {
   source "${SCRIPT}"
   unset API_TOKEN

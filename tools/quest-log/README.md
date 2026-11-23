@@ -104,7 +104,7 @@ Default install: `blue-author`, `blue-optical`, `blue-review`, `blueberry`, plus
 | `blue-python-setup`      | no      | Python project setup notes for the user     |
 | `blue-review-typescript` | no      | TypeScript review checklist                 |
 
-To add or change a rule or skill, edit the files under `plugin/` directly and run `questlog` to install the update.
+To add or change a rule or skill, edit the files under `plugin/` directly and run `questlog` to install the update. New or non-default skills require `questlog --all`, `questlog --skill <name>`, or adding the skill to `QUEST_LOG_DEFAULT_SKILLS`.
 
 ## Install layout
 

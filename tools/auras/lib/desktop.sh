@@ -64,7 +64,7 @@ desktop_entry_exec_path() {
 	fi
 
 	local exec_line
-	exec_line="$(grep -E '^Exec=' "${desktop_path}" | head -n1)"
+	exec_line="$(grep -m 1 -E '^Exec=' "${desktop_path}")"
 
 	if [[ -z "${exec_line}" ]]; then
 		echo "desktop_entry_exec_path:: Exec= is missing in ${desktop_path}" >&2

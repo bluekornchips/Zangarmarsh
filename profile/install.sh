@@ -21,7 +21,8 @@ Manage the Zangarmarsh block in ~/.zshrc and the bash rc file, and install the
 local Cursor plugin, user rules, Cursor settings, and DejaVu Sans Mono font.
 
 Quest-log skills default to blue-author, blue-optical, blue-review, and
-blueberry. Pass --all for every skill, or --skill for a custom set.
+blueberry. blueberry also pulls blue-penmanship.
+Pass --all for every skill, or --skill for a custom set.
 
 Options:
   -h, --help       Show this help
@@ -64,22 +65,6 @@ validate_install_env() {
 	return 0
 }
 
-# Print the profile family for this host
-#
-# Outputs:
-# - macos or linux on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 when platform detection fails
-_host_os() {
-	local platform_id
-	platform_id="$(_detect_platform)" || return 1
-	platform_os_from_id "${platform_id}"
-
-	return $?
-}
-
 # Resolve the bash rc file for this host
 #
 # Reads environment:
@@ -93,7 +78,7 @@ _host_os() {
 # - 1 when platform detection fails
 bash_rc_path() {
 	local host_os
-	host_os="$(_host_os)" || return 1
+	host_os="$(detect_platform_os)" || return 1
 
 	if [[ "${host_os}" == "macos" ]]; then
 		printf '%s\n' "${HOME}/.bash_profile"
@@ -122,7 +107,7 @@ user_fonts_dir() {
 	fi
 
 	local host_os
-	host_os="$(_host_os)" || return 1
+	host_os="$(detect_platform_os)" || return 1
 
 	if [[ "${host_os}" == "macos" ]]; then
 		printf '%s\n' "${HOME}/Library/Fonts"
@@ -235,6 +220,26 @@ _rc_with_block() {
 	return 0
 }
 
+# Write rewritten rc content through write_atomic
+#
+# Inputs:
+# - $1 target, resolved rc file path
+# - $2 content, rewritten rc body
+# - $3 label, prefix for write_atomic errors
+#
+# Returns:
+# - 0 on success
+# - 1 when write_atomic fails
+_rc_write_content() {
+	local target="$1"
+	local content="$2"
+	local label="$3"
+
+	write_atomic "${target}" "" "${label}" < <(printf '%s' "${content}") || return 1
+
+	return 0
+}
+
 # Install the marked Zangarmarsh block into one rc file
 #
 # Inputs:
@@ -275,20 +280,7 @@ install_zangarmarsh() {
 	fi
 
 	printf 'Installing into %s\n' "${rc_file}"
-	local parent stage
-	parent="$(dirname "${target}")"
-	ensure_dir "${parent}" "install_zangarmarsh" || return 1
-	stage="$(mktemp "${parent}/.zangarmarsh.XXXXXX")" || return 1
-	if ! printf '%s' "${content}" >"${stage}"; then
-		rm -f -- "${stage}"
-		return 1
-	fi
-
-	write_atomic "${target}" "${stage}" "install_zangarmarsh" || {
-		rm -f -- "${stage}"
-		return 1
-	}
-	rm -f -- "${stage}"
+	_rc_write_content "${target}" "${content}" "install_zangarmarsh" || return 1
 
 	return 0
 }
@@ -315,9 +307,21 @@ uninstall_zangarmarsh() {
 	local target
 	target="$(_rc_target_file "${rc_file}")" || return 1
 
-	if ! grep -qsxF "${RC_BLOCK_START}" "${target}"; then
+	if [[ ! -f "${target}" ]]; then
 		printf 'Not installed in %s\n' "${rc_file}"
 		return 0
+	fi
+
+	local grep_status=0
+	grep -qsxF "${RC_BLOCK_START}" "${target}" || grep_status=$?
+	if [[ "${grep_status}" -eq 1 ]]; then
+		printf 'Not installed in %s\n' "${rc_file}"
+		return 0
+	fi
+
+	if [[ "${grep_status}" -ge 2 ]]; then
+		printf 'uninstall_zangarmarsh:: failed to read %s\n' "${target}" >&2
+		return 1
 	fi
 
 	local content
@@ -330,20 +334,7 @@ uninstall_zangarmarsh() {
 	fi
 
 	printf 'Removing from %s\n' "${rc_file}"
-	local parent stage
-	parent="$(dirname "${target}")"
-	ensure_dir "${parent}" "uninstall_zangarmarsh" || return 1
-	stage="$(mktemp "${parent}/.zangarmarsh.XXXXXX")" || return 1
-	if ! printf '%s' "${content}" >"${stage}"; then
-		rm -f -- "${stage}"
-		return 1
-	fi
-
-	write_atomic "${target}" "${stage}" "uninstall_zangarmarsh" || {
-		rm -f -- "${stage}"
-		return 1
-	}
-	rm -f -- "${stage}"
+	_rc_write_content "${target}" "${content}" "uninstall_zangarmarsh" || return 1
 
 	return 0
 }
@@ -355,7 +346,7 @@ uninstall_zangarmarsh() {
 #
 # Side Effects:
 # - Writes DejaVuSansMono.ttf into the user fonts directory through write_atomic
-# - Refreshes the font cache on Linux when the font was created or updated
+# - Refreshes the font cache when fc-cache is available and the font was created or updated
 #
 # Returns:
 # - 0 on success, when unchanged, or in dry run
@@ -392,7 +383,6 @@ install_dejavu_font() {
 # - 1 when validation or apply_quest_log fails
 install_quest_log() {
 	validate_install_env || return 1
-	# shellcheck disable=SC2119
 	apply_quest_log || return 1
 
 	return 0
@@ -473,7 +463,10 @@ main() {
 		return 1
 	fi
 
-	quest_log_apply_skill_flags "${want_all}" "${skill_args[@]}" || return 1
+	quest_log_apply_skill_flags "${want_all}" ${skill_args[@]+"${skill_args[@]}"} || return 1
+
+	local plugin_source_dir="${PLUGIN_SOURCE_DIR:-${ZANGARMARSH_ROOT}/tools/quest-log/plugin}"
+	quest_log_skills_to_install "${plugin_source_dir}" >/dev/null || return 1
 
 	install_dejavu_font || return 1
 	install_quest_log || return 1
@@ -496,4 +489,5 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	source "${ZANGARMARSH_ROOT}/tools/quest-log/lib/apply.sh"
 
 	main "$@"
+	exit $?
 fi

@@ -60,8 +60,8 @@ plugin_lib_test_setup() {
 	quest_log_test_home "quest-log-plugin-test"
 
 	cd "${ZANGARMARSH_ROOT}" || return 1
-	source_for_test "${QUEST_LOG_ROOT}/lib/plugin.sh" || return 1
-	source_for_test "${QUEST_LOG_ROOT}/lib/rules.sh" || return 1
+	source "${QUEST_LOG_ROOT}/lib/plugin.sh" || return 1
+	source "${QUEST_LOG_ROOT}/lib/rules.sh" || return 1
 
 	cd "${TEST_TEMP_DIR}" || {
 		cd "${return_dir}" || true
@@ -194,9 +194,7 @@ plugin_lib_test_setup() {
 }
 
 @test "uninstall_quest_plugin:: removes an installed plugin directory" {
-	if ! install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null; then
-		return 1
-	fi
+	install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null || return 1
 
 	run uninstall_quest_plugin
 	[[ "${status}" -eq 0 ]]
@@ -205,9 +203,7 @@ plugin_lib_test_setup() {
 }
 
 @test "uninstall_quest_plugin:: dry-run leaves the plugin directory in place" {
-	if ! install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null; then
-		return 1
-	fi
+	install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null || return 1
 	DRY_RUN=true
 
 	run uninstall_quest_plugin
@@ -217,9 +213,7 @@ plugin_lib_test_setup() {
 }
 
 @test "uninstall_quest_plugin:: fails when removal fails" {
-	if ! install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null; then
-		return 1
-	fi
+	install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null || return 1
 
 	# Stub rm so the removal step fails
 	#
@@ -320,9 +314,7 @@ plugin_lib_test_setup() {
 	mkdir -p "${TEST_RULES_DIR}"
 	echo "mine" >"${TEST_RULES_DIR}/user-owned.mdc"
 
-	if ! install_quest_rules "${PLUGIN_SOURCE_DIR}/rules" >/dev/null; then
-		return 1
-	fi
+	install_quest_rules "${PLUGIN_SOURCE_DIR}/rules" >/dev/null || return 1
 
 	run uninstall_quest_rules
 	[[ "${status}" -eq 0 ]]
@@ -332,9 +324,7 @@ plugin_lib_test_setup() {
 }
 
 @test "uninstall_quest_rules:: dry-run leaves managed rules in place" {
-	if ! install_quest_rules "${PLUGIN_SOURCE_DIR}/rules" >/dev/null; then
-		return 1
-	fi
+	install_quest_rules "${PLUGIN_SOURCE_DIR}/rules" >/dev/null || return 1
 	DRY_RUN=true
 
 	run uninstall_quest_rules

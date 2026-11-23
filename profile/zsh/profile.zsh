@@ -119,7 +119,7 @@ zangarmarsh_load_autosuggestions() {
 
 	if [[ ! -f "${suggest_path}" ]]; then
 		cat <<EOF >&2
-profile.zsh:: zsh-autosuggestions not found at ${suggest_path}.
+zangarmarsh_load_autosuggestions:: zsh-autosuggestions not found at ${suggest_path}.
 Install it:
 	git clone https://github.com/zsh-users/zsh-autosuggestions \${HOME}/.zsh/zsh-autosuggestions
 EOF
@@ -134,7 +134,6 @@ EOF
 	return 0
 }
 
-# Configure zsh history for interactive and non-interactive shells.
 # Unset first so an inherited bash HISTFILE cannot stick.
 unset HISTFILE HISTSIZE HISTFILESIZE HISTCONTROL HISTIGNORE HISTORY_IGNORE
 zangarmarsh_apply_zsh_history || return 1

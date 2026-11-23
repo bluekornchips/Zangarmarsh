@@ -3,6 +3,14 @@
 # Tests for tools/lib/repo.sh
 #
 
+# Resolve the repo library path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -13,6 +21,13 @@ setup_file() {
 	return 0
 }
 
+# Source the repo library before each test
+#
+# Side Effects:
+# - Sources SCRIPT
+#
+# Returns:
+# - 0 on success
 setup() {
 	source "${SCRIPT}"
 	return 0
@@ -54,9 +69,7 @@ setup() {
 
 @test "ensure_zangarmarsh_repo:: exports ZANGARMARSH_ROOT" {
 	unset ZANGARMARSH_ROOT
-	if ! ensure_zangarmarsh_repo "${SCRIPT}"; then
-		return 1
-	fi
+	ensure_zangarmarsh_repo "${SCRIPT}" || return 1
 	[[ -n "${ZANGARMARSH_ROOT}" ]]
 	[[ -f "${ZANGARMARSH_ROOT}/zangarmarsh.sh" ]]
 }

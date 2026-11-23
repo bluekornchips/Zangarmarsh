@@ -13,7 +13,7 @@ source "${GIT_ROOT}/tests/fixtures.sh" || return 1
 # - $1 plugin_dir, destination directory for the fake plugin
 #
 # Side Effects:
-# - Writes plugin.json, one rule, and default skills
+# - Writes plugin.json, one rule, the default skills, blue-penmanship, and blue-diagnose
 #
 # Returns:
 # - 0 on success

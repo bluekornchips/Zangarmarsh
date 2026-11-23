@@ -3,6 +3,14 @@
 # Tests for buff.sh install path functions and buff CLI mode
 #
 
+# Resolve the auras script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -13,6 +21,13 @@ setup_file() {
 	return 0
 }
 
+# Load auras fixtures and isolate HOME for one buff test
+#
+# Side Effects:
+# - Sources tools/auras/tests/fixtures.sh and runs auras_test_setup
+#
+# Returns:
+# - 0 on success
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
 	auras_test_setup
@@ -20,6 +35,13 @@ setup() {
 	return 0
 }
 
+# Restore HOME after one buff test
+#
+# Side Effects:
+# - Runs auras_home_teardown
+#
+# Returns:
+# - 0 always
 teardown() {
 	auras_home_teardown
 	return 0
@@ -58,9 +80,7 @@ setup_appimage_fixture() {
 
 @test "write_application_desktop:: writes managed desktop entry with expected fields" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run write_application_desktop "demoapp" "${appimage}"
@@ -76,9 +96,7 @@ setup_appimage_fixture() {
 
 @test "write_application_desktop:: rejects relative AppImage path" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="apps/demoapp.AppImage"
 
 	cd "${AURAS_TEST_HOME}"
@@ -91,13 +109,9 @@ setup_appimage_fixture() {
 
 @test "write_application_desktop:: overwrites existing Auras-managed desktop file" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
-	if ! make_managed_desktop "demoapp"; then
-		return 1
-	fi
+	make_managed_desktop "demoapp" || return 1
 
 	run write_application_desktop "demoapp" "${appimage}"
 	[[ "$status" -eq 0 ]]
@@ -107,9 +121,7 @@ setup_appimage_fixture() {
 
 @test "write_application_desktop:: refuses to overwrite unmanaged desktop file" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 	mkdir -p "${HOME}/.local/share/applications"
 	: >"${HOME}/.local/share/applications/demoapp.desktop"
@@ -122,9 +134,7 @@ setup_appimage_fixture() {
 
 @test "write_application_desktop:: rejects stem containing slash" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run write_application_desktop "evil/name" "${appimage}"
@@ -142,9 +152,7 @@ setup_appimage_fixture() {
 
 @test "ensure_bin_link_writable:: accepts an unmanaged symlink that targets the AppImage" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 	mkdir -p "${HOME}/.local/bin"
 	ln -s "${appimage}" "${HOME}/.local/bin/demoapp"
@@ -157,9 +165,7 @@ setup_appimage_fixture() {
 
 @test "ensure_bin_link_writable:: refuses unmanaged existing regular file" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 	mkdir -p "${HOME}/.local/bin"
 	: >"${HOME}/.local/bin/demoapp"
@@ -173,9 +179,7 @@ setup_appimage_fixture() {
 }
 
 @test "buff_launcher:: writes desktop entry and bin symlink" {
-	if ! setup_appimage_fixture "demoapp"; then
-		return 1
-	fi
+	setup_appimage_fixture "demoapp" || return 1
 
 	run buff_launcher "demoapp" "${APPIMAGE_PATH}"
 	[[ "$status" -eq 0 ]]
@@ -185,9 +189,7 @@ setup_appimage_fixture() {
 }
 
 @test "buff_main:: resolves a relative AppImage path" {
-	if ! setup_appimage_fixture "demoapp"; then
-		return 1
-	fi
+	setup_appimage_fixture "demoapp" || return 1
 
 	cd "${AURAS_TEST_HOME}"
 
@@ -199,9 +201,7 @@ setup_appimage_fixture() {
 }
 
 @test "buff_launcher:: a rerun repairs the bin link after a failed link" {
-	if ! setup_appimage_fixture "demoapp"; then
-		return 1
-	fi
+	setup_appimage_fixture "demoapp" || return 1
 	mkdir -p "${HOME}/.local/bin"
 	chmod 555 "${HOME}/.local/bin"
 
@@ -216,9 +216,7 @@ setup_appimage_fixture() {
 }
 
 @test "buff_launcher:: does not overwrite unmanaged bin file or write desktop" {
-	if ! setup_appimage_fixture "demoapp"; then
-		return 1
-	fi
+	setup_appimage_fixture "demoapp" || return 1
 	mkdir -p "${HOME}/.local/bin"
 	printf 'keep-me\n' >"${HOME}/.local/bin/demoapp"
 
@@ -231,9 +229,7 @@ setup_appimage_fixture() {
 }
 
 @test "buff_main:: does not overwrite unmanaged bin file or write desktop" {
-	if ! setup_appimage_fixture "demoapp"; then
-		return 1
-	fi
+	setup_appimage_fixture "demoapp" || return 1
 	mkdir -p "${HOME}/.local/bin"
 	printf 'keep-me\n' >"${HOME}/.local/bin/demoapp"
 
@@ -247,9 +243,7 @@ setup_appimage_fixture() {
 
 @test "buff_main:: AppImage path with a space can be buffed and debuffed" {
 	local appdir="${AURAS_TEST_HOME}/my apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run buff_main "demoapp" "${appimage}"
@@ -281,9 +275,7 @@ setup_appimage_fixture() {
 
 @test "main:: rejects legacy positional buff form" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run bash "$SCRIPT" --buff "${appimage}" demoapp
@@ -294,9 +286,7 @@ setup_appimage_fixture() {
 
 @test "main:: buff accepts flags in any order" {
 	local appdir="${AURAS_TEST_HOME}/apps"
-	if ! make_appimage "${appdir}" "demoapp.AppImage"; then
-		return 1
-	fi
+	make_appimage "${appdir}" "demoapp.AppImage" || return 1
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run bash "$SCRIPT" --appimage "${appimage}" --buff demoapp

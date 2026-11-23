@@ -5,7 +5,7 @@
 <div align="center">
 
 ![Shell Compatibility](https://img.shields.io/badge/shell-bash%20%7C%20zsh-blue)
-![Platform Support](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-green)
+![Platform Support](https://img.shields.io/badge/platform-Linux-green)
 ![Testing](https://img.shields.io/badge/tests-bats-orange)
 ![License](https://img.shields.io/badge/license-GPL%203.0-green)
 
@@ -24,7 +24,7 @@ After you `source zangarmarsh.sh`, both shells load shared files under `profile/
 - `aliases.sh`: short command aliases
 - `functions.sh`: `penv`, `gw`, `drun`, `tfp`, `tfa`, plus the `nvm` lazy loader when enabled
 
-Both shells load `tools/lib/platform.sh` so `PLATFORM` and `PLATFORM_OS` are set, and `tools/tools.sh` for `questlog`, `trilliax`, and `auras`. Zsh also loads `profile/zsh/profile.zsh`, which sets PATH and display aliases, and in interactive shells loads owned completion, zsh-autosuggestions, and `profile/zsh/prompt.zsh` for the customizable prompt with Git branch and kubectl context.
+Both shells load `tools/lib/platform.sh` so `PLATFORM` and `PLATFORM_OS` are set, and `tools/tools.sh` for `questlog`, `trilliax`, and `auras`. Zsh also loads `profile/zsh/profile.zsh`, which sets PATH and display aliases, and loads owned completion, zsh-autosuggestions, and `profile/zsh/prompt.zsh` for the customizable prompt with Git branch and kubectl context.
 
 Bash loads `profile/bash/profile.sh` for history and readline options only. It does not load the Zsh prompt. Sourcing the same checkout twice is safe.
 
@@ -66,11 +66,11 @@ Zangarmarsh loads configuration from:
 
 ### Environment Variables
 
-Defaults live in `profile/config.sh`. Set a variable before sourcing `zangarmarsh.sh` to override, except `ZANGARMARSH_BASH_HISTFILE` and `ZANGARMARSH_ZSH_HISTFILE`, which always follow `HOME`.
+Defaults live in `profile/config.sh`. Set a variable before sourcing `zangarmarsh.sh` to override, except `ZANGARMARSH_ROOT`, which always follows the sourced `zangarmarsh.sh` path, and `ZANGARMARSH_BASH_HISTFILE` and `ZANGARMARSH_ZSH_HISTFILE`, which always follow `HOME`.
 
 #### Core
 
-- `ZANGARMARSH_ROOT`: Project root directory, set by `zangarmarsh.sh`, usually not set by hand
+- `ZANGARMARSH_ROOT`: Project root directory, always set from the sourced `zangarmarsh.sh` path
 - `ZANGARMARSH_LAZY_LOADING=true`: Lazy-load NVM on first `nvm` call when NVM is enabled, default `true`
 - `ZANGARMARSH_ENABLE_NVM=true`: Register NVM loader, default `true`
 - `ZANGARMARSH_HISTSIZE=100000`: History size for bash and zsh
@@ -89,16 +89,21 @@ These apply when `profile/zsh/prompt.zsh` runs:
 - `ZANGARMARSH_SHOW_HOST=true`: Show hostname in prompt, default `true`
 - `ZANGARMARSH_SHORTEN_NAMES=true`: Shorten user and host to one character, default `true`
 - `ZANGARMARSH_PROMPT_SYMBOL=❯`: Trailing symbol, default `❯`
+
+#### Autosuggestions, Zsh only
+
+These apply when `profile/zsh/profile.zsh` loads autosuggestions:
+
 - `ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE`: Ghost-text style for zsh-autosuggestions, default `fg=8`
 - `ZANGARMARSH_ZSH_AUTOSUGGESTIONS`: Path to `zsh-autosuggestions.zsh`, default `${HOME}/.zsh/zsh-autosuggestions/zsh-autosuggestions.zsh`
 
 ## Tools
 
-`zangarmarsh.sh` must be sourced from an interactive Bash or Zsh session. Non-interactive shells such as `bash -c`, `zsh -c`, scripts, and CI jobs are refused unless `ZANGARMARSH_TEST=1` is set for the bats harness. After a successful source, `questlog`, `trilliax`, and `auras` come from `tools/tools.sh` as shell functions, not aliases, that run the matching script under `ZANGARMARSH_ROOT`. They are not defined in shells that never sourced it. Each script can also run standalone and resolve `ZANGARMARSH_ROOT` from its location.
+`zangarmarsh.sh` must be sourced from an interactive Bash or Zsh session. Non-interactive shells such as `bash -c`, `zsh -c`, scripts, and CI jobs are refused unless `ZANGARMARSH_TEST=1` is set for the bats harness. After a successful source, `questlog`, `trilliax`, and `auras` come from `tools/tools.sh` as shell functions, not aliases, that run the matching script under `ZANGARMARSH_ROOT`. They are not defined in shells that never sourced it. Each script can also run standalone without sourcing `zangarmarsh.sh` first.
 
 | Command    | Tool      | Role                                                      |
 | ---------- | --------- | --------------------------------------------------------- |
-| `questlog` | Quest Log | Install plugin; overwrite host Cursor user settings       |
+| `questlog` | Quest Log | Install plugin; sync user rules; overwrite Cursor settings |
 | `trilliax` | Trilliax  | Cleanup for caches and artifacts                          |
 | `auras`    | Auras     | AppImage `.desktop` launchers and `~/.local/bin` commands |
 
@@ -111,14 +116,14 @@ These functions come from `profile/functions.sh` and are defined in both shells:
 | Function | Purpose                                                                                                         |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
 | `gw`     | `gw add\|remove ...` passes through to `git worktree`; `gw NAME [BASE]` adds a sibling worktree on branch NAME  |
-| `penv`   | Create and activate `.venv` in the current directory with `uv`; leaves an existing `.venv` alone                |
+| `penv`   | Create and activate `.venv` via `python3 -m venv`, sync `pyproject.toml` with `uv` when present; leave a usable `.venv` alone unless `-d` or `--delete`; recreate a broken `.venv` |
 | `drun`   | Run `docker run -it --rm` on an image with `bash` as the entry command, usage `drun IMAGE [bash args...]`       |
 | `tfp`    | Run `terraform plan` and write `.terraform/zangarmarsh.tfplan`                                                  |
 | `tfa`    | Apply a plan file: `tfa PLAN_PATH`, such as `.terraform/zangarmarsh.tfplan` from `tfp`                          |
 
 ## Requirements
 
-- Bash 3.2+ or Zsh 5.0+
+- Bash and Zsh on Linux as covered by CI on `ubuntu-latest`
 - Git for helpers that inspect the repository
 - Standard Unix tools such as grep, sed, and awk
 - Optional for interactive Zsh: [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) at `~/.zsh/zsh-autosuggestions` (`git clone https://github.com/zsh-users/zsh-autosuggestions ~/.zsh/zsh-autosuggestions`)

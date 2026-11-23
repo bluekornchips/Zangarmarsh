@@ -33,12 +33,12 @@ absolute_dir_of() {
 	fi
 
 	if [[ -f "${path}" ]]; then
-		cd "$(dirname "${path}")" && pwd
+		(cd "$(dirname "${path}")" && pwd)
 		return $?
 	fi
 
 	if [[ -d "${path}" ]]; then
-		cd "${path}" && pwd
+		(cd "${path}" && pwd)
 		return $?
 	fi
 

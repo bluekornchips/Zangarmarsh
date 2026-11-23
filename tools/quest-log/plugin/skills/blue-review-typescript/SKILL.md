@@ -42,7 +42,7 @@ Items marked with `[TS]` apply only to TypeScript projects.
 ## Type Safety and Runtime Validation
 
 - [ ] _TypeScript strict mode_: `[TS]` Set `strict: true` in `tsconfig.json`
-- [ ] _No `any` without justification_: `[TS]` Justify every `any` explicitly or refactor it
+- [ ] _No `any`_: `[TS]` Do not use the `any` type
 - [ ] _Narrowing for `unknown`_: `[TS]` External data starts as `unknown` and is narrowed safely
 - [ ] _Runtime schema validation_: Use schemas for untrusted inputs and API payloads
 - [ ] _No unsafe assertions_: `[TS]` Avoid `as` casts unless runtime checks verify them

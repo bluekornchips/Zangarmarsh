@@ -36,13 +36,14 @@ _detect_platform() {
 	case "${os}" in
 	darwin | linux)
 		echo "${os}-${arch}"
-		return 0
 		;;
 	*)
 		echo "_detect_platform:: Unsupported OS: ${os}" >&2
 		return 1
 		;;
 	esac
+
+	return 0
 }
 
 # Map a platform identifier to macos or linux
@@ -67,17 +68,33 @@ platform_os_from_id() {
 	case "${platform_id}" in
 	darwin* | macos*)
 		echo "macos"
-		return 0
 		;;
 	linux*)
 		echo "linux"
-		return 0
 		;;
 	*)
 		echo "platform_os_from_id:: Unsupported platform id: ${platform_id}" >&2
 		return 1
 		;;
 	esac
+
+	return 0
+}
+
+# Detect the profile family for the current host
+#
+# Outputs:
+# - macos or linux on stdout
+#
+# Returns:
+# - 0 on success
+# - 1 when platform detection fails
+detect_platform_os() {
+	local platform_id
+	platform_id="$(_detect_platform)" || return 1
+	platform_os_from_id "${platform_id}"
+
+	return $?
 }
 
 # Export PLATFORM and PLATFORM_OS for the current host

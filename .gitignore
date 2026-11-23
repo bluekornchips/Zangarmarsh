@@ -2,7 +2,6 @@
 .cursor
 .claude
 
-# .vscode/ may exist locally; quest-log does not manage it
 *.swp
 *.swo
 *~

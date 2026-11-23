@@ -83,8 +83,9 @@ setup() {
 		printf 'SECOND=%s\n' \"\${second}\"
 	"
 	[[ "${status}" -eq 0 ]]
-	local first second
+	local first
 	first="$(echo "${output}" | sed -n 's/^FIRST=//p')"
+	local second
 	second="$(echo "${output}" | sed -n 's/^SECOND=//p')"
 	[[ "${first}" == "${second}" ]]
 	local duplicates

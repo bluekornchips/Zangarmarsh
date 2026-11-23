@@ -51,7 +51,7 @@ A positional `DIRECTORY` is the same as `--dir`. Either `--all` or `--targets` i
 
 - `node_modules/` directories
 - NPM cache directories: `.npm/`
-- NPM and Yarn debug logs
+- NPM debug logs and Yarn debug and error logs
 
 ### Filesystem Target
 

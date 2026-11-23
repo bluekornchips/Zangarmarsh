@@ -3,7 +3,7 @@
 # Quest-log Cursor plugin install and uninstall helpers
 #
 
-source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh"
+source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh" || return 1
 
 # Skills installed when QUEST_LOG_SKILLS is unset
 QUEST_LOG_DEFAULT_SKILLS=(blue-author blue-optical blue-review blueberry)
@@ -20,11 +20,14 @@ QUEST_LOG_DEFAULT_SKILLS=(blue-author blue-optical blue-review blueberry)
 # - 0 always
 quest_log_expand_skill_arg() {
 	local raw="$1"
-	local normalized="${raw//,/ }"
+	local parts=()
+	IFS=',' read -ra parts <<<"${raw}"
+
 	local part
-	# Word-split on spaces left after comma replacement.
-	# shellcheck disable=SC2086
-	for part in ${normalized}; do
+	for part in "${parts[@]+"${parts[@]}"}"; do
+		part="${part#"${part%%[![:space:]]*}"}"
+		part="${part%"${part##*[![:space:]]}"}"
+		[[ -n "${part}" ]] || continue
 		printf '%s\n' "${part}"
 	done
 
@@ -62,15 +65,15 @@ quest_log_apply_skill_flags() {
 
 	local names=()
 	local raw
-	local expanded
-	local name
 	for raw in "$@"; do
 		if [[ -z "${raw}" ]]; then
 			echo "quest_log_apply_skill_flags:: --skill needs a skill name" >&2
 			return 1
 		fi
 
+		local expanded
 		expanded="$(quest_log_expand_skill_arg "${raw}")"
+		local name
 		while IFS= read -r name; do
 			[[ -n "${name}" ]] || continue
 			names+=("${name}")
@@ -127,9 +130,9 @@ quest_log_skills_to_install() {
 	local mode="${QUEST_LOG_SKILLS:-}"
 	local skills=()
 	local require_present=false
-	local name
 
 	if [[ "${mode}" == "all" ]]; then
+		local name
 		for name in "${plugin_source_dir}"/skills/*; do
 			[[ -d "${name}" ]] || continue
 			printf '%s\n' "${name##*/}"
@@ -142,35 +145,16 @@ quest_log_skills_to_install() {
 		skills=("${QUEST_LOG_DEFAULT_SKILLS[@]}")
 	else
 		require_present=true
-		# Word-split the explicit install list from QUEST_LOG_SKILLS.
-		# shellcheck disable=SC2206
-		skills=(${mode})
+		IFS=' ' read -ra skills <<<"${mode}"
 	fi
 
-	local has_blueberry=false
+	if _quest_log_skill_selected "blueberry" ${skills[@]+"${skills[@]}"} &&
+		! _quest_log_skill_selected "blue-penmanship" ${skills[@]+"${skills[@]}"}; then
+		skills+=("blue-penmanship")
+	fi
+
 	local skill
-	for skill in "${skills[@]}"; do
-		if [[ "${skill}" == "blueberry" ]]; then
-			has_blueberry=true
-			break
-		fi
-	done
-
-	if [[ "${has_blueberry}" == true ]]; then
-		local has_penmanship=false
-		for skill in "${skills[@]}"; do
-			if [[ "${skill}" == "blue-penmanship" ]]; then
-				has_penmanship=true
-				break
-			fi
-		done
-
-		if [[ "${has_penmanship}" == false ]]; then
-			skills+=("blue-penmanship")
-		fi
-	fi
-
-	for skill in "${skills[@]}"; do
+	for skill in ${skills[@]+"${skills[@]}"}; do
 		if [[ ! -d "${plugin_source_dir}/skills/${skill}" ]]; then
 			if [[ "${require_present}" == true ]]; then
 				echo "quest_log_skills_to_install:: skill not found: ${skill}" >&2
@@ -283,14 +267,11 @@ install_quest_plugin() {
 	owned_path "${staging_dir}" "${install_parent}" "install_quest_plugin" || return 1
 	owned_path "${removing_dir}" "${install_parent}" "install_quest_plugin" || return 1
 
+	local skills_summary="${selected[*]:-none}"
+
 	if [[ "${DRY_RUN:-false}" == "true" ]]; then
 		echo "install_quest_plugin: would replace ${install_dir}"
-		if ((${#selected[@]} == 0)); then
-			echo "install_quest_plugin: skills none"
-		else
-			echo "install_quest_plugin: skills ${selected[*]}"
-		fi
-
+		echo "install_quest_plugin: skills ${skills_summary}"
 		return 0
 	fi
 
@@ -302,7 +283,7 @@ install_quest_plugin() {
 	cp -R "${plugin_source_dir}" "${staging_dir}" || return 1
 
 	if [[ "${QUEST_LOG_SKILLS:-}" != "all" ]]; then
-		_quest_log_prune_staged_plugin "${staging_dir}" "${selected[@]}" || return 1
+		_quest_log_prune_staged_plugin "${staging_dir}" ${selected[@]+"${selected[@]}"} || return 1
 	fi
 
 	if [[ -e "${install_dir}" ]]; then
@@ -312,10 +293,14 @@ install_quest_plugin() {
 		}
 	fi
 
-	mv "${staging_dir}" "${install_dir}" || {
+	if ! mv "${staging_dir}" "${install_dir}"; then
 		echo "install_quest_plugin:: failed to move ${staging_dir} into place" >&2
+		if [[ -e "${removing_dir}" ]] && ! mv "${removing_dir}" "${install_dir}"; then
+			echo "install_quest_plugin:: failed to restore ${removing_dir} to ${install_dir}" >&2
+		fi
+
 		return 1
-	}
+	fi
 
 	rm -rf -- "${removing_dir}" || {
 		echo "install_quest_plugin:: failed to remove ${removing_dir}" >&2
@@ -323,11 +308,7 @@ install_quest_plugin() {
 	}
 
 	echo "install_quest_plugin: complete"
-	if ((${#selected[@]} == 0)); then
-		echo "install_quest_plugin: skills none"
-	else
-		echo "install_quest_plugin: skills ${selected[*]}"
-	fi
+	echo "install_quest_plugin: skills ${skills_summary}"
 
 	return 0
 }

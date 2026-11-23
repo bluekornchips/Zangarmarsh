@@ -63,7 +63,9 @@ resolve_appimage_path() {
 	local appimage_dir="${appimage_path%/*}"
 	local appimage_name="${appimage_path##*/}"
 
-	if [[ "${appimage_dir}" == "${appimage_path}" ]]; then
+	if [[ -z "${appimage_dir}" ]]; then
+		appimage_dir="/"
+	elif [[ "${appimage_dir}" == "${appimage_path}" ]]; then
 		appimage_dir="."
 	fi
 
@@ -73,7 +75,7 @@ resolve_appimage_path() {
 		return 1
 	fi
 
-	echo "${resolved_dir}/${appimage_name}"
+	echo "${resolved_dir%/}/${appimage_name}"
 
 	return 0
 }
@@ -191,7 +193,7 @@ _auras_local_user_dir() {
 	local relative_path="$1"
 	local ctx="${2:-_auras_local_user_dir}"
 
-	if [[ -z "${HOME}" ]]; then
+	if [[ -z "${HOME:-}" ]]; then
 		echo "${ctx}:: HOME is not set" >&2
 		return 1
 	fi
@@ -264,7 +266,6 @@ _auras_stem_path() {
 		;;
 	*)
 		echo "${ctx}:: unknown stem path kind: ${kind}" >&2
-
 		return 1
 		;;
 	esac
@@ -284,9 +285,7 @@ _auras_stem_path() {
 # - 0 on success
 # - 1 if HOME is unset or stem validation fails
 bin_link_path() {
-	local app_stem="$1"
-
-	_auras_stem_path "${app_stem}" "bin" "bin_link_path"
+	_auras_stem_path "$1" "bin" "bin_link_path"
 	return $?
 }
 
@@ -302,8 +301,6 @@ bin_link_path() {
 # - 0 on success
 # - 1 when HOME is unset or stem validation fails
 desktop_path_for_stem() {
-	local app_stem="$1"
-
-	_auras_stem_path "${app_stem}" "desktop" "desktop_path_for_stem"
+	_auras_stem_path "$1" "desktop" "desktop_path_for_stem"
 	return $?
 }

@@ -3,8 +3,8 @@
 # Cursor user settings path and overwrite helpers for quest-log
 #
 
-source "${ZANGARMARSH_ROOT}/tools/lib/platform.sh"
-source "${ZANGARMARSH_ROOT}/tools/quest-log/lib/io.sh"
+source "${ZANGARMARSH_ROOT}/tools/lib/platform.sh" || return 1
+source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh" || return 1
 
 # Resolve the host Cursor user settings path
 #
@@ -25,10 +25,8 @@ cursor_user_settings_path() {
 
 	# Detect for this call only. Do not reuse sticky PLATFORM from the profile;
 	# settings path must follow the host OS seen now.
-	local platform_id
-	platform_id="$(_detect_platform)" || return 1
 	local platform_os
-	platform_os="$(platform_os_from_id "${platform_id}")" || return 1
+	platform_os="$(detect_platform_os)" || return 1
 
 	if [[ "${platform_os}" == "macos" ]]; then
 		printf '%s\n' "${HOME}/Library/Application Support/Cursor/User/settings.json"
@@ -56,9 +54,22 @@ sync_cursor_user_settings() {
 	local settings_file
 	settings_file="$(cursor_user_settings_path)" || return 1
 
-	local new_content
-	new_content="$(cat "${ZANGARMARSH_ROOT}/tools/vscode/settings.json")" || return 1
-	write_if_changed "${settings_file}" "${new_content}"$'\n' "sync_cursor_user_settings" || return 1
+	local template="${ZANGARMARSH_ROOT}/tools/vscode/settings.json"
+	if [[ ! -f "${template}" ]]; then
+		echo "sync_cursor_user_settings:: template not found: ${template}" >&2
+		return 1
+	fi
+
+	if [[ "${DRY_RUN:-false}" != "true" && -f "${settings_file}" ]]; then
+		local diff_args=(-u)
+		if diff -u --color=always /dev/null /dev/null >/dev/null 2>&1; then
+			diff_args+=(--color=always)
+		fi
+
+		diff "${diff_args[@]}" "${settings_file}" "${template}" >/dev/null 2>&1 || true
+	fi
+
+	write_atomic "${settings_file}" "${template}" "sync_cursor_user_settings" || return 1
 
 	return 0
 }

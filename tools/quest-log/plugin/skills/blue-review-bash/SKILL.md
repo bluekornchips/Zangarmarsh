@@ -18,7 +18,7 @@ Pragmatic review criteria for bash and shell script repositories. Focus on secur
 - [ ] _No `eval`/`exec`_: Use parameter expansion or functions instead
 - [ ] _No hardcoded secrets_: Read secrets from environment variables or config files
 - [ ] _Input validation_: Validate user inputs and external data before use
-- [ ] _Temporary file cleanup_: Clean every `mktemp` file via traps
+- [ ] _Temporary file cleanup_: Use `trap` for temp dirs the script created; short-lived temp files may use `rm` in the same scope
 - [ ] _Secure temp files_: Create temp files with `mktemp` and `chmod 0600`
 - [ ] _Trap handlers_: Configure `EXIT` and `ERR` traps for cleanup
 - [ ] _Explicit paths_: Use explicit paths for destructive ops, `rm -v ./*` not `rm *`
@@ -29,7 +29,7 @@ Pragmatic review criteria for bash and shell script repositories. Focus on secur
 ## Error Handling Must Fix
 
 - [ ] _Explicit return codes_: Functions return 0 on success and non-zero on failure
-- [ ] _No `exit` in functions_: Use `return`, with `exit` only in main, so scripts stay sourceable
+- [ ] _No `exit` in functions_: Use `return`, with `exit` only in the direct-run source guard, so scripts stay sourceable
 - [ ] _Errors to stderr_: Send all error output to `>&2`
 - [ ] _Return code checking_: Check return codes of critical command invocations
 - [ ] _Meaningful errors_: Include function name and variable values in errors
@@ -50,7 +50,6 @@ Pragmatic review criteria for bash and shell script repositories. Focus on secur
 - [ ] _Final return spacing_: End every function, including `main`, with `return <code>`. A body of 4 or more lines between the braces gets one empty line before that final `return`. A shorter body gets none.
 - [ ] _Early return spacing_: An early `return` stays on the next line after its echo or command, including inside `if`, `case`, and `command || { }`
 - [ ] _Return after block_: After a multi-line block closed by `}`, `fi`, `done`, or `esac`, leave one empty line before the next statement in the same scope, including a later `return`. When that next statement is the function-ending `return`, the one empty line serves both jobs.
-- [ ] _Block spacing_: One empty line follows each multi-line block closed by `}`, `fi`, `done`, or `esac` before the next statement in that scope
 - [ ] _Enclosing closer_: The closer of an enclosing block stays on the next line
 - [ ] _Stacked blocks_: Stacked `command || { }` blocks with no empty line between them are a failure
 - [ ] _Whitespace lines_: A whitespace-only line does not count as an empty line

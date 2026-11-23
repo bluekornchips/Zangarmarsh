@@ -58,7 +58,6 @@ setup() {
 # - 0 always
 teardown() {
 	rm -rf "${TEST_HOME}"
-
 	return 0
 }
 
@@ -91,7 +90,7 @@ teardown() {
 		"${SCRIPT}" --dry-run --zsh
 	[[ "${status}" -eq 0 ]]
 	echo "${output}" | grep -Fq "${GIT_ROOT}/zangarmarsh.sh"
-	echo "${output}" | grep -Fvq "${other_root}/zangarmarsh.sh"
+	! grep -Fq "${other_root}/zangarmarsh.sh" <<<"${output}"
 }
 
 @test "validate_install_env:: fails when HOME is empty" {
@@ -177,9 +176,7 @@ teardown() {
 }
 
 @test "install_zangarmarsh:: is idempotent on a second run" {
-	if ! install_zangarmarsh "${RC_FILE}" >/dev/null; then
-		return 1
-	fi
+	install_zangarmarsh "${RC_FILE}" >/dev/null || return 1
 
 	run install_zangarmarsh "${RC_FILE}"
 	[[ "${status}" -eq 0 ]]
@@ -354,9 +351,7 @@ EOF
 }
 
 @test "uninstall_quest_plugin:: removes an installed plugin directory" {
-	if ! install_quest_log >/dev/null; then
-		return 1
-	fi
+	install_quest_log >/dev/null || return 1
 
 	run uninstall_quest_plugin
 	[[ "${status}" -eq 0 ]]
@@ -364,9 +359,7 @@ EOF
 }
 
 @test "uninstall_quest_plugin:: dry-run makes no changes" {
-	if ! install_quest_log >/dev/null; then
-		return 1
-	fi
+	install_quest_log >/dev/null || return 1
 	DRY_RUN=true
 
 	run uninstall_quest_plugin
@@ -376,9 +369,7 @@ EOF
 }
 
 @test "uninstall_quest_rules:: removes prefixed rules installed by install_quest_log" {
-	if ! install_quest_log >/dev/null; then
-		return 1
-	fi
+	install_quest_log >/dev/null || return 1
 
 	run uninstall_quest_rules
 	[[ "${status}" -eq 0 ]]
@@ -433,9 +424,7 @@ EOF
 }
 
 @test "integration:: --dry-run --uninstall makes no changes" {
-	if ! "${SCRIPT}" >/dev/null; then
-		return 1
-	fi
+	"${SCRIPT}" >/dev/null || return 1
 
 	run "${SCRIPT}" --dry-run --uninstall
 	[[ "${status}" -eq 0 ]]
@@ -464,7 +453,6 @@ EOF
 	# - 1 always
 	install_quest_plugin() {
 		printf 'install_quest_plugin:: forced failure\n' >&2
-
 		return 1
 	}
 
@@ -476,9 +464,7 @@ EOF
 }
 
 @test "integration:: returns nonzero when uninstall_quest_plugin fails" {
-	if ! "${SCRIPT}" >/dev/null; then
-		return 1
-	fi
+	"${SCRIPT}" >/dev/null || return 1
 
 	# Stub the plugin uninstall so main reports a forced failure
 	#
@@ -489,7 +475,6 @@ EOF
 	# - 1 always
 	uninstall_quest_plugin() {
 		printf 'uninstall_quest_plugin:: forced failure\n' >&2
-
 		return 1
 	}
 

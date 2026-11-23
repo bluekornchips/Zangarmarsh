@@ -3,6 +3,15 @@
 # Unit tests for profile/zsh/prompt.zsh
 #
 
+# Resolve the prompt script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+# - Skips the file when zsh is missing
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	command -v zsh >/dev/null 2>&1 || skip "zsh not available"
 
@@ -35,6 +44,13 @@ setup() {
 	return 0
 }
 
+# Remove the per-test TEST_DIR
+#
+# Side Effects:
+# - Deletes TEST_DIR
+#
+# Returns:
+# - 0 always
 teardown() {
 	rm -rf "${TEST_DIR}"
 	return 0
@@ -87,9 +103,7 @@ EOF
 	local branch="prompt-nested-leak"
 
 	mkdir -p "${repo_dir}"
-	if ! create_mock_worktree "${repo_dir}" "${worktree_dir}" "${branch}"; then
-		return 1
-	fi
+	create_mock_worktree "${repo_dir}" "${worktree_dir}" "${branch}" || return 1
 	mkdir -p "${nested_dir}"
 
 	run zsh -c "

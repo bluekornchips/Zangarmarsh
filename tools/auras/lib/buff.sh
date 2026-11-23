@@ -21,7 +21,7 @@ ensure_desktop_entry_writable() {
 		return 1
 	fi
 
-	[[ ! -e "${desktop_path}" ]] && return 0
+	[[ ! -e "${desktop_path}" && ! -L "${desktop_path}" ]] && return 0
 
 	desktop_entry_is_auras_managed "${desktop_path}" && return 0
 
@@ -50,7 +50,7 @@ ensure_bin_link_writable() {
 		return 1
 	fi
 
-	[[ ! -e "${link_path}" ]] && return 0
+	[[ ! -e "${link_path}" && ! -L "${link_path}" ]] && return 0
 	[[ -L "${link_path}" && "$(readlink "${link_path}")" == "${expected_target}" ]] && return 0
 
 	auras_manages_app_stem "${app_stem}" && return 0
@@ -92,11 +92,7 @@ write_application_desktop() {
 
 	ensure_desktop_entry_writable "${desktop_path}" || return 1
 
-	local parent stage
-	parent="$(dirname "${desktop_path}")"
-	ensure_dir "${parent}" "write_application_desktop" || return 1
-	stage="$(mktemp "${parent}/.zangarmarsh.XXXXXX")" || return 1
-	if ! cat >"${stage}" <<EOF
+	write_atomic "${desktop_path}" "" "write_application_desktop" <<EOF || return 1
 [Desktop Entry]
 Type=Application
 Name=${app_stem}
@@ -105,16 +101,6 @@ Terminal=false
 ${AURAS_MANAGED_KEY}
 ${AURAS_VERSION_KEY}
 EOF
-	then
-		rm -f -- "${stage}"
-		return 1
-	fi
-
-	write_atomic "${desktop_path}" "${stage}" "write_application_desktop" || {
-		rm -f -- "${stage}"
-		return 1
-	}
-	rm -f -- "${stage}"
 
 	return 0
 }

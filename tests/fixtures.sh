@@ -184,27 +184,6 @@ zangarmarsh_bats_setup_file() {
 	return 0
 }
 
-# Source a library during setup without leaving Bats errexit disabled
-#
-# Inputs:
-# - $1, path to source
-#
-# Side Effects:
-# - Sources the file with errexit suspended
-# - Restores errexit afterwards
-#
-# Returns:
-# - The sourced file's status
-source_for_test() {
-	set +e
-	# shellcheck disable=SC1090
-	source "$1"
-	local source_status=$?
-	set -e
-
-	return "${source_status}"
-}
-
 if [[ "${_ZANGARMARSH_SHARED_FIXTURES_LOADED:-}" != "1" ]]; then
 	zangarmarsh_bats_setup_file || return 1
 fi

@@ -3,6 +3,14 @@
 # Unit and integration tests for tool functions after sourcing zangarmarsh.sh
 #
 
+# Resolve the zangarmarsh entry script path for this file
+#
+# Side Effects:
+# - Sets GIT_ROOT and exports SCRIPT
+#
+# Returns:
+# - 0 on success
+# - 1 when git or the repo fixtures cannot be loaded
 setup_file() {
 	GIT_ROOT="$(git rev-parse --show-toplevel)" || return 1
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
@@ -90,8 +98,10 @@ EOF
 			image_before_bash=1
 			break
 		fi
+
 		prev="${line}"
 	done <<<"${output}"
+
 	[[ "${image_before_bash}" -eq 1 ]]
 }
 

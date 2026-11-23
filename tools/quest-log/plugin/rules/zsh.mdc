@@ -18,7 +18,7 @@ Keep Zsh profile and Zsh-owned scripts portable and separate from Bash.
 - Prefer Zsh-native syntax in Zsh files. Do not force Bash idioms into sourced Zsh profile modules.
 - Follow `shell.mdc` for quoting, status, guard clauses, function-ending returns, block spacing, and destructive-path safety.
 - Keep direct-run entry blocks rare in sourced profile files. When a Zsh script is executable on its own, enable strict options that fit Zsh there.
-- Prefer small, sourced modules over large monolithic profile scripts. Keep platform detection, Oh My Zsh load, and prompt rendering in their dedicated modules.
+- Prefer small, sourced modules over large monolithic profile scripts. Keep platform PATH and aliases, completion and autosuggestions, and prompt rendering in their dedicated modules.
 
 ## Usage
 

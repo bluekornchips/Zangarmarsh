@@ -128,8 +128,11 @@ all: format lint test
 ```gitignore
 .venv/
 __pycache__/
+*.pyc
+*.pyo
 .mypy_cache/
 .pytest_cache/
+htmlcov/
 .coverage
 dist/
 *.egg-info/
