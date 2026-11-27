@@ -34,42 +34,19 @@ setup_file() {
 # - 0 on success
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
-	quest_log_test_setup
+	quest_log_cli_test_setup
 	return 0
 }
 
 # Remove the temporary directory created for one test
 #
+# Side Effects:
+# - Deletes TEST_TEMP_DIR via quest_log_test_teardown
+#
 # Returns:
 # - 0 always
 teardown() {
 	quest_log_test_teardown
-	return 0
-}
-
-# Isolate HOME and source quest-log CLI and apply libraries for one test
-#
-# Side Effects:
-# - Creates a temporary HOME via quest_log_test_home
-# - Sources quest-log.sh and apply.sh
-#
-# Returns:
-# - 0 on success
-# - 1 when sourcing or directory change fails
-quest_log_test_setup() {
-	local return_dir="${PWD}"
-
-	quest_log_test_home "quest-log-test"
-
-	cd "${ZANGARMARSH_ROOT}" || return 1
-	source "${SCRIPT}" || return 1
-	source "${QUEST_LOG_ROOT}/lib/apply.sh" || return 1
-
-	cd "${TEST_TEMP_DIR}" || {
-		cd "${return_dir}" || true
-		return 1
-	}
-
 	return 0
 }
 
@@ -84,7 +61,7 @@ quest_log_test_setup() {
 }' >"${settings_file}"
 
 	run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Updated: .*settings.json"
 	jq -e '.["workbench.colorTheme"] == "Default Dark+"' "${settings_file}"
 	jq -e '.["editor.formatOnSave"] == true' "${settings_file}"
@@ -105,7 +82,7 @@ EOF
 	chmod +x "${mock_bin}/uname"
 
 	PATH="${mock_bin}:${PATH}" run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${HOME}/Library/Application Support/Cursor/User/settings.json" ]]
 	jq -e '.["editor.formatOnSave"] == true' "${HOME}/Library/Application Support/Cursor/User/settings.json"
 	[[ ! -e "${HOME}/.config/Cursor/User/settings.json" ]]
@@ -113,32 +90,32 @@ EOF
 
 @test "run_quest_log:: fails when plugin source is missing" {
 	PLUGIN_SOURCE_DIR="/tmp/does-not-exist-plugin" run run_quest_log
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "plugin source not found"
 }
 
 @test "run_quest_log:: displays help message" {
 	run run_quest_log --help
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Install the quest-log Cursor plugin"
 	echo "${output}" | grep -q "\-\-help"
 }
 
 @test "run_quest_log:: handles unknown options" {
 	run run_quest_log --unknown-option
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "run_quest_log:: Unknown option"
 }
 
 @test "run_quest_log:: rejects leftover directory arguments" {
 	run run_quest_log /tmp/some-project
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "run_quest_log:: Unexpected argument"
 }
 
 @test "run_quest_log:: dry-run does not write plugin, rules, or Cursor settings" {
 	run run_quest_log --dry-run
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "would replace"
 	echo "${output}" | grep -q "Would write: .*zangarmarsh-always.mdc"
 	echo "${output}" | grep -q "Would write: .*settings.json"
@@ -148,14 +125,14 @@ EOF
 
 @test "run_quest_log:: accepts the short dry-run flag" {
 	run run_quest_log -r
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "would replace"
 	[[ ! -e "${HOME}/.cursor" ]]
 }
 
 @test "integration:: run_quest_log installs plugin, rules, and overwrites host Cursor settings" {
 	run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/rules/always.mdc" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/.cursor-plugin/plugin.json" ]]
@@ -171,7 +148,7 @@ EOF
 
 @test "integration:: run_quest_log reports each step and completion" {
 	run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Created: .*zangarmarsh-always.mdc"
 	echo "${output}" | grep -q "install_quest_plugin: complete"
 	echo "${output}" | grep -q "quest-log: complete"
@@ -179,22 +156,22 @@ EOF
 
 @test "integration:: run_quest_log reports no changes on a second identical run" {
 	run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 
 	run run_quest_log
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "No changes:"
 }
 
 @test "run_quest_log:: rejects force flag" {
 	run run_quest_log --force
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "run_quest_log:: Unknown option"
 }
 
 @test "run_quest_log:: rejects short force flag" {
 	run run_quest_log -f
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "run_quest_log:: Unknown option"
 }
 
@@ -215,7 +192,7 @@ EOF
 	}
 
 	run apply_quest_log
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "previous-plugin" "${TEST_PLUGIN_DIR}/rules/always.mdc"
 	[[ ! -e "${TEST_RULES_DIR}" ]]
 	[[ ! -e "$(cursor_user_settings_path)" ]]
@@ -236,7 +213,7 @@ EOF
 	}
 
 	run apply_quest_log
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q '"previous":true' "${settings_file}"
 	[[ ! -e "${TEST_RULES_DIR}" ]]
 	[[ ! -e "${TEST_PLUGIN_DIR}" ]]
@@ -268,7 +245,7 @@ EOF
 	echo "stale" >"${TEST_PLUGIN_DIR}/rules/extra.mdc"
 
 	run install_quest_plugin "${tracked_plugin}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/rules/always.mdc" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/rules/bash.mdc" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/rules/zsh.mdc" ]]
@@ -290,7 +267,7 @@ EOF
 	PLUGIN_SOURCE_DIR="${tracked_plugin}"
 
 	run run_quest_log --all
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-diagnose/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-scribe/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-optical/SKILL.md" ]]
@@ -298,16 +275,17 @@ EOF
 
 @test "run_quest_log:: --skill installs named skills only" {
 	run run_quest_log --skill blue-review --skill blue-diagnose
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-diagnose/SKILL.md" ]]
 	[[ ! -e "${TEST_PLUGIN_DIR}/skills/blue-author" ]]
 	[[ ! -e "${TEST_PLUGIN_DIR}/skills/blueberry" ]]
+	[[ ! -e "${TEST_PLUGIN_DIR}/skills/blue-penmanship" ]]
 }
 
 @test "run_quest_log:: --skill accepts comma-separated names" {
 	run run_quest_log --skill blue-review,blue-optical
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-optical/SKILL.md" ]]
 	[[ ! -e "${TEST_PLUGIN_DIR}/skills/blueberry" ]]
@@ -315,26 +293,26 @@ EOF
 
 @test "run_quest_log:: rejects --all with --skill" {
 	run run_quest_log --all --skill blue-review
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "use --all or --skill, not both"
 }
 
 @test "run_quest_log:: --skill without a name fails" {
 	run run_quest_log --skill
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q -- "--skill needs a skill name"
 }
 
 @test "quest-log.sh:: --help works without a pre-set ZANGARMARSH_ROOT" {
 	run env -u ZANGARMARSH_ROOT HOME="${HOME}" PATH="${PATH}" bash "${SCRIPT}" --help
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Install the quest-log Cursor plugin"
 }
 
 @test "quest-log.sh:: --help works with a decoy ZANGARMARSH_ROOT" {
 	run env ZANGARMARSH_ROOT="/nonexistent/zangarmarsh-root" HOME="${HOME}" PATH="${PATH}" \
 		bash "${SCRIPT}" --help
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Install the quest-log Cursor plugin"
 }
 
@@ -345,7 +323,7 @@ EOF
 
 	run env ZANGARMARSH_ROOT="${other_root}" HOME="${HOME}" PATH="${PATH}" \
 		bash "${SCRIPT}" --dry-run
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Fq "quest-log: complete"
 }
 
@@ -358,6 +336,6 @@ EOF
 	run write_atomic "${target}" "" "write_atomic" <<<"{\"ok\":true}"
 	local write_status="${status}"
 	chmod u+w "${target_dir}"
-	[[ "${write_status}" -eq 1 ]]
+	((write_status == 1))
 	echo "${output}" | grep -q "write_atomic:: Failed to create temporary file"
 }

@@ -31,11 +31,10 @@ setup_file() {
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
 	auras_test_setup
-
 	return 0
 }
 
-# Restore HOME after one debuff test
+# Remove the isolated temp HOME created for one debuff test
 #
 # Side Effects:
 # - Runs auras_home_teardown
@@ -51,7 +50,7 @@ teardown() {
 	make_managed_desktop "demoapp" || return 1
 
 	run debuff_appimage "demoapp"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 }
@@ -64,7 +63,7 @@ teardown() {
 	make_managed_bin_link "demoapp" "${appimage}" || return 1
 
 	run debuff_appimage "demoapp"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ ! -e "${HOME}/.local/bin/demoapp" ]]
@@ -78,7 +77,7 @@ teardown() {
 	make_managed_bin_link "demoapp" "/tmp/other.AppImage" || return 1
 
 	run debuff_appimage "demoapp"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	[[ -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ -L "${HOME}/.local/bin/demoapp" ]]
@@ -90,7 +89,7 @@ teardown() {
 	: >"${HOME}/.local/share/applications/demoapp.desktop"
 
 	run debuff_appimage "demoapp"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "debuff_appimage:: refusing to remove unmanaged desktop file" <<<"$output"
 }
@@ -99,16 +98,16 @@ teardown() {
 	mkdir -p "${HOME}/.local/share/applications"
 
 	run debuff_appimage "missing"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "debuff_appimage:: no desktop file" <<<"$output"
 }
 
 @test "main:: debuff rejects --appimage" {
 	run bash "$SCRIPT" --debuff demoapp --appimage /tmp/x.AppImage
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
-	grep -q "debuff_main:: --appimage is only valid with --buff" <<<"$output"
+	grep -q "^main:: --appimage is only valid with --buff$" <<<"$output"
 }
 
 @test "main:: debuff mode removes managed desktop entry and bin symlink" {
@@ -119,7 +118,7 @@ teardown() {
 	make_managed_bin_link "demoapp" "${appimage}" || return 1
 
 	run bash "$SCRIPT" --debuff demoapp
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ ! -e "${HOME}/.local/bin/demoapp" ]]

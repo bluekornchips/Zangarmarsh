@@ -76,7 +76,7 @@ teardown() {
 
 @test "gw:: returns 1 when not in a git repository" {
 	run gw feature-one
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "gw:: not in a git repository"
 }
 
@@ -89,7 +89,7 @@ teardown() {
 	cd "${repo_dir}" || return 1
 
 	run gw add "${worktree_dir}" HEAD
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -d "${worktree_dir}" ]]
 }
 
@@ -103,7 +103,7 @@ teardown() {
 	cd "${repo_dir}/subdir" || return 1
 
 	run gw add "${worktree_dir}" HEAD
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -d "${worktree_dir}" ]]
 }
 
@@ -117,7 +117,7 @@ teardown() {
 	cd "${repo_dir}" || return 1
 
 	run gw remove "${worktree_dir}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ ! -d "${worktree_dir}" ]]
 }
 
@@ -132,7 +132,7 @@ teardown() {
 	cd "${repo_dir}" || return 1
 
 	run gw feature-one
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -d "${worktree_dir}" ]]
 	[[ "$(git -C "${worktree_dir}" branch --show-current)" == "feature-one" ]]
 	[[ "$(git -C "${worktree_dir}" merge-base feature-one "${current_branch}")" == "$(git -C "${repo_dir}" rev-parse "${current_branch}")" ]]
@@ -151,7 +151,7 @@ teardown() {
 	cd "${repo_dir}" || return 1
 
 	run gw feature-two base-branch
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -d "${worktree_dir}" ]]
 	[[ -f "${worktree_dir}/base_file" ]]
 	[[ "$(git -C "${worktree_dir}" branch --show-current)" == "feature-two" ]]
@@ -162,7 +162,7 @@ teardown() {
 	cd "${TEST_DIR}" || return 1
 
 	run gw feature-three base-branch extra-arg
-	[[ "$status" -ne 0 ]]
+	((status != 0))
 	[[ "$output" == *"gw:: shortcut accepts at most two arguments"* ]]
 }
 
@@ -171,7 +171,7 @@ teardown() {
 	cd "${TEST_DIR}" || return 1
 
 	run gw "../outside"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "gw:: name must not contain a slash"
 }
 
@@ -182,7 +182,7 @@ teardown() {
 	local dashed_name="-feature"
 
 	run gw "${dashed_name}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "gw:: name must not contain a slash"
 }
 
@@ -191,6 +191,6 @@ teardown() {
 	cd "${TEST_DIR}" || return 1
 
 	run gw
-	[[ "$status" -ne 0 ]]
+	((status != 0))
 	[[ "$output" == *"gw:: name is required unless using add or remove"* ]]
 }

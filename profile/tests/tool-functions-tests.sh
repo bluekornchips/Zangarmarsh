@@ -37,25 +37,25 @@ setup() {
 
 @test "tool_functions:: questlog is a function after bash source" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && type questlog"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "questlog is a function"
 }
 
 @test "tool_functions:: trilliax is a function after bash source" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && type trilliax"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "trilliax is a function"
 }
 
 @test "tool_functions:: auras is a function after bash source" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && type auras"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "auras is a function"
 }
 
 @test "tool_functions:: bash source exports PLATFORM_OS" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && printf 'PLATFORM_OS=%s\n' \"\${PLATFORM_OS}\""
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Eq '^PLATFORM_OS=(macos|linux)$'
 }
 
@@ -66,7 +66,7 @@ setup() {
 		alias drun 2>/dev/null && exit 2
 		exit 0
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "drun is a function"
 }
 
@@ -83,7 +83,7 @@ EOF
 		source '${SCRIPT}' || exit 1
 		drun alpine:latest -c 'echo hi'
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Fq -- '-it'
 	echo "${output}" | grep -Fq -- '--rm'
 	echo "${output}" | grep -Fq -- '--entrypoint'
@@ -91,7 +91,7 @@ EOF
 	echo "${output}" | grep -Fq -- 'alpine:latest'
 	# Image must come before the bash entry command.
 	local prev=""
-	local line=""
+	local line
 	local image_before_bash=0
 	while IFS= read -r line; do
 		if [[ "${prev}" == "alpine:latest" && "${line}" == "bash" ]]; then
@@ -102,25 +102,25 @@ EOF
 		prev="${line}"
 	done <<<"${output}"
 
-	[[ "${image_before_bash}" -eq 1 ]]
+	((image_before_bash == 1))
 }
 
 @test "drun:: requires an image argument" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && drun"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "drun:: image is required"
 	echo "${output}" | grep -Fq "drun:: usage: drun IMAGE [bash args...]"
 }
 
 @test "tool_functions:: questlog --help works after bash and zsh source" {
 	run bash --noprofile --norc -c "source '${SCRIPT}' && questlog --help"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Install the quest-log Cursor plugin"
 
 	command -v zsh >/dev/null 2>&1 || skip "zsh not available"
 
 	run zsh -c "source '${SCRIPT}' && questlog --help"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Install the quest-log Cursor plugin"
 }
 
@@ -130,7 +130,7 @@ EOF
 		unset ZANGARMARSH_ROOT
 		_zangarmarsh_tool tools/quest-log/quest-log.sh
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "_zangarmarsh_tool:: ZANGARMARSH_ROOT is required"
 }
 
@@ -139,7 +139,7 @@ EOF
 		source '${SCRIPT}' || exit 1
 		_zangarmarsh_tool
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "_zangarmarsh_tool:: tool path is required"
 }
 
@@ -148,7 +148,7 @@ EOF
 		source '${SCRIPT}' || exit 1
 		_zangarmarsh_tool tools/does-not-exist/missing.sh
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "_zangarmarsh_tool:: tool not found or not executable"
 }
 
@@ -168,16 +168,17 @@ EOF
 		cd '${work}' || exit 1
 		tfp
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "tfp:: .terraform not found"
 
 	mkdir -p "${work}/.terraform"
+
 	run env PATH="${mock_bin}:${PATH}" bash --noprofile --norc -c "
 		source '${SCRIPT}' || exit 1
 		cd '${work}' || exit 1
 		tfp
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Fq -- 'plan'
 	echo "${output}" | grep -Fq -- '-out'
 	echo "${output}" | grep -Fq -- '.terraform/zangarmarsh.tfplan'
@@ -200,7 +201,7 @@ EOF
 		cd '${work}' || exit 1
 		tfa .terraform/zangarmarsh.tfplan
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "tfa:: plan not found"
 
 	run env PATH="${mock_bin}:${PATH}" bash --noprofile --norc -c "
@@ -208,7 +209,7 @@ EOF
 		cd '${work}' || exit 1
 		tfa
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "tfa:: plan path is required"
 }
 
@@ -230,7 +231,7 @@ EOF
 		cd '${work}' || exit 1
 		tfa .terraform/zangarmarsh.tfplan
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Fq -- 'apply'
 	echo "${output}" | grep -Fq -- '.terraform/zangarmarsh.tfplan'
 }

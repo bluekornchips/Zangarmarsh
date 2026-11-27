@@ -65,13 +65,13 @@ teardown() {
 
 @test "nvm:: registers a lazy loader function" {
 	run declare -f nvm
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "_nvm_load"
 }
 
 @test "nvm:: fails when nvm.sh is missing" {
 	run nvm --help
-	[[ "${status}" -ne 0 ]]
+	((status != 0))
 	echo "${output}" | grep -q "NVM not found"
 }
 
@@ -84,6 +84,6 @@ nvm() {
 EOF
 
 	run nvm --version
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "stub-nvm:--version"
 }

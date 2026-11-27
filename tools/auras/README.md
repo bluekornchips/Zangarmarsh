@@ -73,7 +73,7 @@ The `.desktop` file is for application menus and desktop environments. The bin s
 
 - Relative AppImage directories are resolved before writing `Exec=` and the bin symlink.
 - The AppImage must exist, be readable, and be executable.
-- Existing unmarked `.desktop` files are not overwritten. Unmanaged bin paths are refused unless the matching desktop is Auras-managed. A bin symlink that already points at the same AppImage is accepted as is.
+- Existing unmarked `.desktop` files are not overwritten. Existing bin paths are replaced only when they are symlinks pointing at the same AppImage or the current managed desktop `Exec=` target.
 - App and desktop names must be a single path segment, with no slashes.
 - The AppImage path must be absolute after resolution, end in `.AppImage` or `.appimage`, and must not contain control characters, quotes, `%`, `$`, backticks, or backslashes.
 - If creating the bin symlink fails, the desktop file stays in place. Run the same command again to repair the link.

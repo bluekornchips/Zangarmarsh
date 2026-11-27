@@ -88,13 +88,25 @@ platform_os_from_id() {
 #
 # Returns:
 # - 0 on success
-# - 1 when platform detection fails
+# - 1 when the OS cannot be mapped
 detect_platform_os() {
-	local platform_id
-	platform_id="$(_detect_platform)" || return 1
-	platform_os_from_id "${platform_id}"
+	local os
+	os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 
-	return $?
+	case "${os}" in
+	darwin)
+		echo "macos"
+		;;
+	linux)
+		echo "linux"
+		;;
+	*)
+		echo "detect_platform_os:: Unsupported OS: ${os}" >&2
+		return 1
+		;;
+	esac
+
+	return 0
 }
 
 # Export PLATFORM and PLATFORM_OS for the current host

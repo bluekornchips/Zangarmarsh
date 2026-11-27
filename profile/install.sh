@@ -220,22 +220,49 @@ _rc_with_block() {
 	return 0
 }
 
-# Write rewritten rc content through write_atomic
+# Stage rewritten rc content to a temp file beside the target
 #
 # Inputs:
 # - $1 target, resolved rc file path
-# - $2 content, rewritten rc body
-# - $3 label, prefix for write_atomic errors
+# - $2 block, marked block text, or empty to remove every marked block
+# - $3 label, prefix for errors
+#
+# Outputs:
+# - Absolute staged temp file path on stdout
+#
+# Side Effects:
+# - Creates a same-directory temp file with the rewritten rc body
 #
 # Returns:
 # - 0 on success
-# - 1 when write_atomic fails
-_rc_write_content() {
+# - 1 when staging fails
+_rc_stage_content() {
 	local target="$1"
-	local content="$2"
+	local block="$2"
 	local label="$3"
+	local parent
+	parent="$(dirname "${target}")"
 
-	write_atomic "${target}" "" "${label}" < <(printf '%s' "${content}") || return 1
+	ensure_dir "${parent}" "${label}" || return 1
+
+	local staged
+	staged="$(mktemp "${parent}/.zangarmarsh.rc.XXXXXX")" || {
+		echo "${label}:: Failed to create temporary rc file for ${target}" >&2
+		return 1
+	}
+
+	if ! chmod 0600 "${staged}"; then
+		rm -f -- "${staged}"
+		echo "${label}:: Failed to harden temporary rc file for ${target}" >&2
+		return 1
+	fi
+
+	if ! _rc_with_block "${target}" "${block}" >"${staged}"; then
+		rm -f -- "${staged}"
+		return 1
+	fi
+
+	printf '%s\n' "${staged}"
 
 	return 0
 }
@@ -265,22 +292,31 @@ install_zangarmarsh() {
 	local block
 	block="$(_rc_block)"
 
-	local content
-	content="$(_rc_with_block "${target}" "${block}" && printf x)" || return 1
-	content="${content%x}"
-
-	if [[ -f "${target}" ]] && cmp -s "${target}" <(printf '%s' "${content}"); then
-		printf 'Already installed in %s\n' "${rc_file}"
-		return 0
-	fi
-
 	if [[ "${DRY_RUN:-false}" == "true" ]]; then
+		if [[ -f "${target}" ]] && cmp -s "${target}" <(_rc_with_block "${target}" "${block}"); then
+			printf 'Already installed in %s\n' "${rc_file}"
+			return 0
+		fi
+
 		printf 'Would install into %s:\n%s\n' "${rc_file}" "${block}"
 		return 0
 	fi
 
+	local staged
+	staged="$(_rc_stage_content "${target}" "${block}" "install_zangarmarsh")" || return 1
+
+	if [[ -f "${target}" ]] && cmp -s "${target}" "${staged}"; then
+		rm -f -- "${staged}"
+		printf 'Already installed in %s\n' "${rc_file}"
+		return 0
+	fi
+
 	printf 'Installing into %s\n' "${rc_file}"
-	_rc_write_content "${target}" "${content}" "install_zangarmarsh" || return 1
+	write_atomic "${target}" "${staged}" "install_zangarmarsh" || {
+		rm -f -- "${staged}"
+		return 1
+	}
+	rm -f -- "${staged}"
 
 	return 0
 }
@@ -314,27 +350,30 @@ uninstall_zangarmarsh() {
 
 	local grep_status=0
 	grep -qsxF "${RC_BLOCK_START}" "${target}" || grep_status=$?
-	if [[ "${grep_status}" -eq 1 ]]; then
+	if ((grep_status == 1)); then
 		printf 'Not installed in %s\n' "${rc_file}"
 		return 0
 	fi
 
-	if [[ "${grep_status}" -ge 2 ]]; then
+	if ((grep_status >= 2)); then
 		printf 'uninstall_zangarmarsh:: failed to read %s\n' "${target}" >&2
 		return 1
 	fi
-
-	local content
-	content="$(_rc_with_block "${target}" "" && printf x)" || return 1
-	content="${content%x}"
 
 	if [[ "${DRY_RUN:-false}" == "true" ]]; then
 		printf 'Would remove from %s\n' "${rc_file}"
 		return 0
 	fi
 
+	local staged
+	staged="$(_rc_stage_content "${target}" "" "uninstall_zangarmarsh")" || return 1
+
 	printf 'Removing from %s\n' "${rc_file}"
-	_rc_write_content "${target}" "${content}" "uninstall_zangarmarsh" || return 1
+	write_atomic "${target}" "${staged}" "uninstall_zangarmarsh" || {
+		rm -f -- "${staged}"
+		return 1
+	}
+	rm -f -- "${staged}"
 
 	return 0
 }
@@ -363,7 +402,7 @@ install_dejavu_font() {
 	local fonts_dir
 	fonts_dir="$(user_fonts_dir)" || return 1
 
-	write_atomic "${fonts_dir}/DejaVuSansMono.ttf" "${src}" "install_dejavu_font" || return 1
+	write_atomic "${fonts_dir}/DejaVuSansMono.ttf" "${src}" "install_dejavu_font" "${DRY_RUN:-false}" || return 1
 	[[ "${WRITE_ATOMIC_OUTCOME}" == unchanged || "${WRITE_ATOMIC_OUTCOME}" == dry-run ]] && return 0
 
 	# Plain fc-cache, since -f forces a slow full rescan.
@@ -376,27 +415,14 @@ install_dejavu_font() {
 	return 0
 }
 
-# Install the local Cursor quest-log plugin, user rules, and Cursor settings
-#
-# Returns:
-# - 0 on success
-# - 1 when validation or apply_quest_log fails
-install_quest_log() {
-	validate_install_env || return 1
-	apply_quest_log || return 1
-
-	return 0
-}
-
 main() {
 	local uninstall=false
 	local want_zsh=false
 	local want_bash=false
 	local want_all=false
 	local skill_args=()
-	local errors=0
+	local DRY_RUN=false
 
-	DRY_RUN=false
 	while (($# > 0)); do
 		case "$1" in
 		-h | --help)
@@ -414,7 +440,7 @@ main() {
 			;;
 		--skill)
 			shift
-			if [[ $# -eq 0 || "$1" == -* ]]; then
+			if (($# == 0)) || [[ "$1" == -* ]]; then
 				printf 'main:: --skill needs a skill name\n' >&2
 				return 1
 			fi
@@ -450,8 +476,9 @@ main() {
 		rc_files+=("${bash_rc}")
 	fi
 
-	local rc_file
 	if [[ "${uninstall}" == true ]]; then
+		local errors=0
+		local rc_file
 		for rc_file in "${rc_files[@]}"; do
 			uninstall_zangarmarsh "${rc_file}" || errors=$((errors + 1))
 		done
@@ -463,13 +490,12 @@ main() {
 		return 1
 	fi
 
+	validate_install_env || return 1
 	quest_log_apply_skill_flags "${want_all}" ${skill_args[@]+"${skill_args[@]}"} || return 1
-
-	local plugin_source_dir="${PLUGIN_SOURCE_DIR:-${ZANGARMARSH_ROOT}/tools/quest-log/plugin}"
-	quest_log_skills_to_install "${plugin_source_dir}" >/dev/null || return 1
-
+	apply_quest_log || return 1
 	install_dejavu_font || return 1
-	install_quest_log || return 1
+
+	local rc_file
 	for rc_file in "${rc_files[@]}"; do
 		install_zangarmarsh "${rc_file}" || return 1
 	done

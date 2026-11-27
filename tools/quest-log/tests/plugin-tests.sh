@@ -36,6 +36,9 @@ setup() {
 
 # Remove the temporary directory created for one test
 #
+# Side Effects:
+# - Deletes TEST_TEMP_DIR via quest_log_test_teardown
+#
 # Returns:
 # - 0 always
 teardown() {
@@ -43,43 +46,15 @@ teardown() {
 	return 0
 }
 
-# Isolate HOME and source plugin and rules libraries for one plugin test
-#
-# Side Effects:
-# - Sets and exports DRY_RUN=false and creates a temporary HOME
-# - Sources plugin.sh and rules.sh
-#
-# Returns:
-# - 0 on success
-# - 1 when sourcing or directory change fails
-plugin_lib_test_setup() {
-	local return_dir="${PWD}"
-
-	DRY_RUN=false
-	export DRY_RUN
-	quest_log_test_home "quest-log-plugin-test"
-
-	cd "${ZANGARMARSH_ROOT}" || return 1
-	source "${QUEST_LOG_ROOT}/lib/plugin.sh" || return 1
-	source "${QUEST_LOG_ROOT}/lib/rules.sh" || return 1
-
-	cd "${TEST_TEMP_DIR}" || {
-		cd "${return_dir}" || true
-		return 1
-	}
-
-	return 0
-}
-
 @test "quest_log_plugin_dir:: defaults under HOME" {
 	run quest_log_plugin_dir
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${HOME}/.cursor/plugins/local/quest-log" ]]
 }
 
 @test "quest_log_plugin_dir:: fails when HOME is empty" {
 	HOME="" run quest_log_plugin_dir
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "HOME is required"
 }
 
@@ -88,7 +63,7 @@ plugin_lib_test_setup() {
 	ln -s "${TEST_TEMP_DIR}/outside" "${HOME}/.cursor/plugins/local/quest-log"
 
 	run quest_log_plugin_dir
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "refusing symlink"
 }
 
@@ -97,7 +72,7 @@ plugin_lib_test_setup() {
 	ln -s "${TEST_TEMP_DIR}/outside" "${HOME}/.cursor/plugins"
 
 	run quest_log_plugin_dir
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "refusing symlink"
 }
 
@@ -105,7 +80,7 @@ plugin_lib_test_setup() {
 	command rm -f "${PLUGIN_SOURCE_DIR}/.cursor-plugin/plugin.json"
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "install_quest_plugin:: plugin manifest not found"
 }
 
@@ -113,14 +88,14 @@ plugin_lib_test_setup() {
 	DRY_RUN=true
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "would replace"
 	[[ ! -e "${HOME}/.cursor" ]]
 }
 
 @test "install_quest_plugin:: installs plugin files into an empty directory" {
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/.cursor-plugin/plugin.json" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/rules/always.mdc" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
@@ -139,15 +114,16 @@ plugin_lib_test_setup() {
 	QUEST_LOG_SKILLS=all
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-diagnose/SKILL.md" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
 }
 
 @test "quest_log_apply_skill_flags:: expands repeated and comma-separated --skill values" {
 	quest_log_apply_skill_flags false blue-review "blue-optical,blue-diagnose"
+
 	run quest_log_skills_to_install "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == $'blue-review\nblue-optical\nblue-diagnose' ]]
 }
 
@@ -155,41 +131,44 @@ plugin_lib_test_setup() {
 	QUEST_LOG_SKILLS="blue-review missing-skill"
 
 	run quest_log_skills_to_install "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "skill not found: missing-skill"
 }
 
 @test "install_quest_plugin:: updates changed files" {
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 
 	echo "new rule" >"${PLUGIN_SOURCE_DIR}/rules/always.mdc"
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "new rule" "${TEST_PLUGIN_DIR}/rules/always.mdc"
 }
 
 @test "install_quest_plugin:: prunes removed rules and skills" {
 	echo "drop-me" >"${PLUGIN_SOURCE_DIR}/rules/stale.mdc"
+	QUEST_LOG_SKILLS=all
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_PLUGIN_DIR}/rules/stale.mdc" ]]
+	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-diagnose/SKILL.md" ]]
 
 	command rm -f "${PLUGIN_SOURCE_DIR}/rules/stale.mdc"
-	command rm -rf "${PLUGIN_SOURCE_DIR}/skills/blue-review"
+	command rm -rf "${PLUGIN_SOURCE_DIR}/skills/blue-diagnose"
 
 	run install_quest_plugin "${PLUGIN_SOURCE_DIR}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -f "${TEST_PLUGIN_DIR}/rules/stale.mdc" ]]
-	[[ ! -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
+	[[ ! -e "${TEST_PLUGIN_DIR}/skills/blue-diagnose" ]]
 	[[ -f "${TEST_PLUGIN_DIR}/rules/always.mdc" ]]
+	[[ -f "${TEST_PLUGIN_DIR}/skills/blue-review/SKILL.md" ]]
 }
 
 @test "uninstall_quest_plugin:: reports not installed when absent" {
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "not installed"
 }
 
@@ -197,7 +176,7 @@ plugin_lib_test_setup() {
 	install_quest_plugin "${PLUGIN_SOURCE_DIR}" >/dev/null || return 1
 
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -e "${TEST_PLUGIN_DIR}" ]]
 	echo "${output}" | grep -q "removed"
 }
@@ -207,7 +186,7 @@ plugin_lib_test_setup() {
 	DRY_RUN=true
 
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "would remove"
 	[[ -d "${TEST_PLUGIN_DIR}" ]]
 }
@@ -225,20 +204,20 @@ plugin_lib_test_setup() {
 
 	run uninstall_quest_plugin
 	unset -f rm
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "failed to remove"
 	[[ -d "${TEST_PLUGIN_DIR}" ]]
 }
 
 @test "quest_log_rules_dir:: defaults under HOME" {
 	run quest_log_rules_dir
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${HOME}/.cursor/rules" ]]
 }
 
 @test "quest_log_rules_dir:: fails when HOME is empty" {
 	HOME="" run quest_log_rules_dir
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "HOME is required"
 }
 
@@ -247,7 +226,7 @@ plugin_lib_test_setup() {
 	ln -s "${TEST_TEMP_DIR}/outside" "${TEST_RULES_DIR}"
 
 	run quest_log_rules_dir
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "refusing symlink"
 }
 
@@ -255,14 +234,14 @@ plugin_lib_test_setup() {
 	DRY_RUN=true
 
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Would write: .*zangarmarsh-always.mdc"
 	[[ ! -e "${HOME}/.cursor" ]]
 }
 
 @test "install_quest_rules:: installs zangarmarsh-prefixed rules without unprefixed copies" {
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_RULES_DIR}/zangarmarsh-always.mdc" ]]
 	[[ ! -e "${TEST_RULES_DIR}/always.mdc" ]]
 	cmp -s "${PLUGIN_SOURCE_DIR}/rules/always.mdc" "${TEST_RULES_DIR}/zangarmarsh-always.mdc"
@@ -273,7 +252,7 @@ plugin_lib_test_setup() {
 	echo "mine" >"${TEST_RULES_DIR}/user-owned.mdc"
 
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_RULES_DIR}/zangarmarsh-always.mdc" ]]
 	grep -q "mine" "${TEST_RULES_DIR}/user-owned.mdc"
 }
@@ -282,31 +261,31 @@ plugin_lib_test_setup() {
 	echo "drop-me" >"${PLUGIN_SOURCE_DIR}/rules/stale.mdc"
 
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -f "${TEST_RULES_DIR}/zangarmarsh-stale.mdc" ]]
 
 	command rm -f "${PLUGIN_SOURCE_DIR}/rules/stale.mdc"
 
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -f "${TEST_RULES_DIR}/zangarmarsh-stale.mdc" ]]
 	[[ -f "${TEST_RULES_DIR}/zangarmarsh-always.mdc" ]]
 }
 
 @test "install_quest_rules:: updates changed rule content" {
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 
 	echo "new rule" >"${PLUGIN_SOURCE_DIR}/rules/always.mdc"
 
 	run install_quest_rules "${PLUGIN_SOURCE_DIR}/rules"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "new rule" "${TEST_RULES_DIR}/zangarmarsh-always.mdc"
 }
 
 @test "uninstall_quest_rules:: reports not installed when no managed rules exist" {
 	run uninstall_quest_rules
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "not installed"
 }
 
@@ -317,7 +296,7 @@ plugin_lib_test_setup() {
 	install_quest_rules "${PLUGIN_SOURCE_DIR}/rules" >/dev/null || return 1
 
 	run uninstall_quest_rules
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -f "${TEST_RULES_DIR}/zangarmarsh-always.mdc" ]]
 	grep -q "mine" "${TEST_RULES_DIR}/user-owned.mdc"
 	echo "${output}" | grep -q "Removed: .*zangarmarsh-always.mdc"
@@ -328,7 +307,7 @@ plugin_lib_test_setup() {
 	DRY_RUN=true
 
 	run uninstall_quest_rules
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "Would remove: .*zangarmarsh-always.mdc"
 	[[ -f "${TEST_RULES_DIR}/zangarmarsh-always.mdc" ]]
 }

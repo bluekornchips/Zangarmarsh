@@ -83,7 +83,7 @@ run_quest_log() {
 			;;
 		--skill)
 			shift
-			if [[ $# -eq 0 || "$1" == -* ]]; then
+			if (($# == 0)) || [[ "$1" == -* ]]; then
 				echo "run_quest_log:: --skill needs a skill name" >&2
 				return 1
 			fi

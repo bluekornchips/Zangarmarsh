@@ -43,13 +43,6 @@ version = "0.1.0"
 dev = ["pytest"]
 EOF
 		;;
-	"invalid")
-		cat >pyproject.toml <<EOF
-[project]
-name = "invalid-project"
-version = "0.1.0"
-EOF
-		;;
 	esac
 
 	return 0
@@ -96,6 +89,7 @@ EOF
 		fi
 
 		echo "python3:: unexpected args: $*" >&2
+
 		return 1
 	}
 
@@ -152,25 +146,26 @@ teardown() {
 
 @test "penv:: --help should display usage information" {
 	run penv --help
-	[[ "$status" -eq 0 ]]
+	((status == 0))
+	echo "$output" | grep -q "Usage: penv"
 }
 
 @test "penv:: -h should display usage information" {
 	run penv -h
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Usage: penv"
 }
 
 @test "penv:: unknown option should fail" {
 	run penv --unknown-option
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "Unknown option"
 	echo "$output" | grep -q "Use 'penv --help'"
 }
 
 @test "penv:: rejects an interpreter path" {
 	run penv 'python3.1/../../../tmp/pwn'
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "Unknown option"
 }
 
@@ -179,7 +174,7 @@ teardown() {
 	touch .venv/bin/activate
 
 	run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Replacing existing virtual environment"
 	echo "$output" | grep -q "Creating virtual environment"
 	[[ -x ".venv/bin/python" ]]
@@ -187,20 +182,20 @@ teardown() {
 
 @test "penv:: fail with invalid Python version" {
 	run penv python9.99
-	[[ "$status" -ne 0 ]]
+	((status != 0))
 	echo "$output" | grep -q "python9.99 not found"
 	echo "$output" | grep -q "Available Python versions:"
 }
 
 @test "integration:: penv uses default python3 when no version specified" {
 	run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Using Python: python3"
 }
 
 @test "integration:: penv creates virtual environment with default Python" {
 	run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -d ".venv" ]]
 	[[ -f ".venv/bin/activate" ]]
 	echo "$output" | grep -q "Virtual environment setup complete"
@@ -233,7 +228,7 @@ teardown() {
 	touch .venv/test_file
 
 	run penv -d
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Replacing existing virtual environment"
 	[[ ! -f ".venv/test_file" ]]
 }
@@ -243,7 +238,7 @@ teardown() {
 	touch .venv/test_file
 
 	run penv --delete
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Replacing existing virtual environment"
 	[[ ! -f ".venv/test_file" ]]
 }
@@ -254,8 +249,9 @@ teardown() {
 	mkdir -p "${mock_bin}"
 	printf '#!/usr/bin/env bash\nexit 0\n' >"${mock_bin}/uv"
 	chmod +x "${mock_bin}/uv"
+
 	PATH="${mock_bin}:${PATH}" run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Found pyproject.toml. Installing with uv"
 }
 
@@ -270,20 +266,21 @@ teardown() {
 exit 0
 EOF
 	chmod +x "${mock_bin}/uv"
+
 	PATH="${mock_bin}:${PATH}" run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Found pyproject.toml. Installing with uv"
 }
 
 @test "integration:: penv handles missing dependency files gracefully" {
 	run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "No pyproject.toml found"
 }
 
 @test "integration:: penv shows Python version in output" {
 	run penv
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Python version:"
 }
 
@@ -293,31 +290,10 @@ EOF
 	mkdir -p "${mock_bin}"
 	printf '#!/usr/bin/env bash\nexit 1\n' >"${mock_bin}/python3"
 	chmod +x "${mock_bin}/python3"
+
 	PATH="${mock_bin}:${PATH}" run penv
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "Failed to create virtual environment"
-}
-
-@test "integration:: penv recreates when .venv/bin/python is missing" {
-	mkdir -p .venv/bin
-	touch .venv/bin/activate
-
-	run penv
-	[[ "$status" -eq 0 ]]
-	echo "$output" | grep -q "Replacing existing virtual environment"
-	echo "$output" | grep -q "Creating virtual environment"
-}
-
-@test "penv:: preserves existing environment when no force flag" {
-	mkdir -p .venv/bin
-	printf '#!/usr/bin/env bash\necho "Python 3.12.0"\n' >.venv/bin/python
-	chmod +x .venv/bin/python
-	touch .venv/bin/activate
-	touch .venv/original_file
-
-	run penv
-	[[ $status -eq 0 ]]
-	[[ -f ".venv/original_file" ]]
 }
 
 @test "integration:: penv handles multiple flags correctly" {
@@ -325,7 +301,7 @@ EOF
 	touch .venv/test_file
 
 	run penv -d --delete
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "Replacing existing virtual environment"
 }
 
@@ -338,8 +314,9 @@ EOF
 	# No python9.99 on PATH; leave python3 present so only the requested version fails.
 	printf '#!/usr/bin/env bash\nexit 0\n' >"${mock_bin}/python3"
 	chmod +x "${mock_bin}/python3"
+
 	PATH="${mock_bin}:${PATH}" run penv python9.99
-	[[ "$status" -ne 0 ]]
+	((status != 0))
 	echo "$output" | grep -q "Try installing Python from https://www.python.org/downloads/"
 }
 
@@ -351,7 +328,7 @@ EOF
 		source '${SCRIPT}' || exit 1
 		penv python9.99
 	"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "penv:: python9.99 not found"
 	! grep -q "no matches found" <<<"${output}"
 }

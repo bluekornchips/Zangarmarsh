@@ -50,7 +50,7 @@ setup() {
 		printf 'NVM=%s\n' \"\$ZANGARMARSH_ENABLE_NVM\"
 		printf 'SUGGEST=%s\n' \"\$ZANGARMARSH_ZSH_AUTOSUGGESTIONS\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q '^HISTSIZE=100000$'
 	echo "$output" | grep -Fq 'IGNORE=ls:ll:cd:pwd:clear:history:set *'
 	echo "$output" | grep -q "^BASH_HIST=${HOME}/.bash_history$"
@@ -70,7 +70,7 @@ setup() {
 		printf 'HISTSIZE=%s\n' \"\$ZANGARMARSH_HISTSIZE\"
 		printf 'IGNORE=%s\n' \"\$ZANGARMARSH_HIST_IGNORE\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q '^HISTSIZE=12$'
 	echo "$output" | grep -q '^IGNORE=foo$'
 }
@@ -87,7 +87,7 @@ setup() {
 		printf 'BASH_HIST=%s\n' \"\$ZANGARMARSH_BASH_HISTFILE\"
 		printf 'ZSH_HIST=%s\n' \"\$ZANGARMARSH_ZSH_HISTFILE\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q '^BASH_HIST=/tmp/zangarmarsh-config-home/.bash_history$'
 	echo "$output" | grep -q '^ZSH_HIST=/tmp/zangarmarsh-config-home/.zsh_history$'
 }

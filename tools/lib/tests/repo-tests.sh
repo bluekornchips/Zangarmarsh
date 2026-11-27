@@ -35,19 +35,19 @@ setup() {
 
 @test "absolute_dir_of:: resolves a file to its parent directory" {
 	run absolute_dir_of "${SCRIPT}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "${ZANGARMARSH_ROOT}/tools/lib" ]]
 }
 
 @test "absolute_dir_of:: resolves a directory to itself" {
 	run absolute_dir_of "${ZANGARMARSH_ROOT}/tools/lib"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "${ZANGARMARSH_ROOT}/tools/lib" ]]
 }
 
 @test "resolve_zangarmarsh_repo:: ignores an inherited ZANGARMARSH_ROOT" {
 	run env ZANGARMARSH_ROOT="/nonexistent/zangarmarsh-root" bash -c "source '${SCRIPT}' && resolve_zangarmarsh_repo '${SCRIPT}'"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "${ZANGARMARSH_ROOT}" ]]
 }
 
@@ -55,7 +55,7 @@ setup() {
 	unset ZANGARMARSH_ROOT
 
 	run resolve_zangarmarsh_repo "${SCRIPT}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ -f "${output}/zangarmarsh.sh" ]]
 }
 
@@ -63,7 +63,7 @@ setup() {
 	unset ZANGARMARSH_ROOT
 
 	run resolve_zangarmarsh_repo
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	echo "$output" | grep -q "start path is required"
 }
 

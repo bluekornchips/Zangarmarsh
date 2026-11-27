@@ -5,7 +5,7 @@
 
 source "${ZANGARMARSH_ROOT}/tools/lib/fs.sh" || return 1
 
-# Skills installed when QUEST_LOG_SKILLS is unset
+# Skills installed when QUEST_LOG_SKILLS is unset; blueberry also pulls siblings
 QUEST_LOG_DEFAULT_SKILLS=(blue-author blue-optical blue-review blueberry)
 
 # Print skill names from one --skill value
@@ -110,6 +110,125 @@ quest_log_plugin_dir() {
 	return 0
 }
 
+# Return whether a skill name is a single safe path segment
+#
+# Inputs:
+# - $1 skill, skill directory name
+#
+# Returns:
+# - 0 when the name is a single non-empty segment without . or ..
+# - 1 otherwise
+_quest_log_skill_name_ok() {
+	local skill="$1"
+
+	[[ -n "${skill}" ]] || return 1
+	[[ "${skill}" != *"/"* && "${skill}" != "." && "${skill}" != ".." ]] || return 1
+
+	return 0
+}
+
+# Print sibling skill directory names referenced from one SKILL.md
+#
+# Inputs:
+# - $1 skill_md, absolute path to a SKILL.md
+#
+# Outputs:
+# - One sibling skill directory name per line
+#
+# Returns:
+# - 0 always
+_quest_log_skill_siblings() {
+	local skill_md="$1"
+	local line
+	local sibling
+
+	while IFS= read -r line; do
+		case "${line}" in
+		*'../'*'/SKILL.md'*)
+			sibling="${line#*../}"
+			sibling="${sibling%%/SKILL.md*}"
+			;;
+		*'skills/'*'/SKILL.md'*)
+			sibling="${line#*skills/}"
+			sibling="${sibling%%/SKILL.md*}"
+			;;
+		*)
+			continue
+			;;
+		esac
+
+		sibling="${sibling%%]*}"
+		sibling="${sibling%%\"*}"
+		sibling="${sibling%%\'*}"
+		sibling="${sibling%%\`*}"
+		[[ -n "${sibling}" ]] || continue
+		_quest_log_skill_name_ok "${sibling}" || continue
+		printf '%s\n' "${sibling}"
+	done <"${skill_md}"
+
+	return 0
+}
+
+# Expand selected skills with transitive sibling SKILL.md dependencies
+#
+# Inputs:
+# - $1 plugin_source_dir, the tracked plugin tree under tools/quest-log/plugin
+# - remaining args, selected skill directory names
+#
+# Outputs:
+# - One skill directory name per line, selected skills then discovered siblings
+#
+# Returns:
+# - 0 on success
+# - 1 when a selected or required sibling skill is missing or invalid
+_quest_log_expand_skill_deps() {
+	local plugin_source_dir="$1"
+	shift
+
+	local selected=("$@")
+	local seen=()
+	local queue=("${selected[@]}")
+	local skill
+	local skill_md
+	local sibling
+
+	while ((${#queue[@]} > 0)); do
+		skill="${queue[0]}"
+		queue=("${queue[@]:1}")
+
+		_quest_log_skill_name_ok "${skill}" || {
+			echo "_quest_log_expand_skill_deps:: invalid skill name: ${skill}" >&2
+			return 1
+		}
+
+		if _quest_log_skill_selected "${skill}" ${seen[@]+"${seen[@]}"}; then
+			continue
+		fi
+
+		skill_md="${plugin_source_dir}/skills/${skill}/SKILL.md"
+		if [[ ! -f "${skill_md}" ]]; then
+			echo "_quest_log_expand_skill_deps:: skill not found: ${skill}" >&2
+			return 1
+		fi
+
+		seen+=("${skill}")
+
+		while IFS= read -r sibling; do
+			[[ -n "${sibling}" ]] || continue
+			if ! _quest_log_skill_selected "${sibling}" ${seen[@]+"${seen[@]}"} ${queue[@]+"${queue[@]}"}; then
+				queue+=("${sibling}")
+			fi
+		done < <(_quest_log_skill_siblings "${skill_md}")
+	done
+
+	local name
+	for name in ${seen[@]+"${seen[@]}"}; do
+		printf '%s\n' "${name}"
+	done
+
+	return 0
+}
+
 # Print skill directory names to copy into the live plugin
 #
 # Inputs:
@@ -124,12 +243,10 @@ quest_log_plugin_dir() {
 #
 # Returns:
 # - 0 on success
-# - 1 when an explicit skill name is missing from the source tree
+# - 1 when an explicit or default skill name is missing from the source tree
 quest_log_skills_to_install() {
 	local plugin_source_dir="$1"
 	local mode="${QUEST_LOG_SKILLS:-}"
-	local skills=()
-	local require_present=false
 
 	if [[ "${mode}" == "all" ]]; then
 		local name
@@ -141,31 +258,14 @@ quest_log_skills_to_install() {
 		return 0
 	fi
 
+	local skills=()
 	if [[ -z "${mode}" ]]; then
 		skills=("${QUEST_LOG_DEFAULT_SKILLS[@]}")
 	else
-		require_present=true
 		IFS=' ' read -ra skills <<<"${mode}"
 	fi
 
-	if _quest_log_skill_selected "blueberry" ${skills[@]+"${skills[@]}"} &&
-		! _quest_log_skill_selected "blue-penmanship" ${skills[@]+"${skills[@]}"}; then
-		skills+=("blue-penmanship")
-	fi
-
-	local skill
-	for skill in ${skills[@]+"${skills[@]}"}; do
-		if [[ ! -d "${plugin_source_dir}/skills/${skill}" ]]; then
-			if [[ "${require_present}" == true ]]; then
-				echo "quest_log_skills_to_install:: skill not found: ${skill}" >&2
-				return 1
-			fi
-
-			continue
-		fi
-
-		printf '%s\n' "${skill}"
-	done
+	_quest_log_expand_skill_deps "${plugin_source_dir}" ${skills[@]+"${skills[@]}"} || return 1
 
 	return 0
 }

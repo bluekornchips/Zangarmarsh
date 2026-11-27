@@ -151,128 +151,6 @@ validate_appimage_path() {
 	return 0
 }
 
-# Resolve and validate one AppImage path
-#
-# Inputs:
-# - $1 raw_appimage_path, user-supplied AppImage path
-# - $2 context label for error messages
-#
-# Outputs:
-# - Absolute validated AppImage path on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 on resolve or validation failure
-prepare_appimage_path() {
-	local raw_appimage_path="$1"
-	local ctx="${2:-prepare_appimage_path}"
-
-	local resolved_appimage_path
-	resolved_appimage_path="$(resolve_appimage_path "${raw_appimage_path}" "${ctx}")" || return 1
-
-	validate_appimage_path "${resolved_appimage_path}" "${ctx}" || return 1
-
-	echo "${resolved_appimage_path}"
-
-	return 0
-}
-
-# Resolve a path under HOME for Auras outputs
-#
-# Inputs:
-# - $1 relative_path, path relative to HOME, for example .local/bin
-# - $2 context label for error messages
-#
-# Outputs:
-# - Absolute directory path on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 if HOME is unset or empty, or relative_path is empty
-_auras_local_user_dir() {
-	local relative_path="$1"
-	local ctx="${2:-_auras_local_user_dir}"
-
-	if [[ -z "${HOME:-}" ]]; then
-		echo "${ctx}:: HOME is not set" >&2
-		return 1
-	fi
-
-	if [[ -z "${relative_path}" ]]; then
-		echo "${ctx}:: relative_path is required" >&2
-		return 1
-	fi
-
-	echo "${HOME}/${relative_path}"
-
-	return 0
-}
-
-# Resolve ~/.local/share/applications
-#
-# Outputs:
-# - Absolute applications directory path on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 if HOME is unset or empty
-applications_dir() {
-	_auras_local_user_dir ".local/share/applications" "applications_dir"
-	return $?
-}
-
-# Resolve ~/.local/bin
-#
-# Outputs:
-# - Absolute bin directory path on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 if HOME is unset or empty
-bin_link_dir() {
-	_auras_local_user_dir ".local/bin" "bin_link_dir"
-	return $?
-}
-
-# Build a desktop or bin path for one application stem
-#
-# Inputs:
-# - $1 app_stem, single path segment name
-# - $2 kind, desktop or bin
-# - $3 context label for error messages
-#
-# Outputs:
-# - Absolute path on stdout
-#
-# Returns:
-# - 0 on success
-# - 1 when stem validation fails, HOME is unset, or kind is unknown
-_auras_stem_path() {
-	local app_stem="$1"
-	local kind="$2"
-	local ctx="${3:-_auras_stem_path}"
-
-	validate_app_name_segment "${app_stem}" "${ctx}" || return 1
-
-	local root
-	case "${kind}" in
-	desktop)
-		root="$(applications_dir)" || return 1
-		echo "${root}/${app_stem}.desktop"
-		;;
-	bin)
-		root="$(bin_link_dir)" || return 1
-		echo "${root}/${app_stem}"
-		;;
-	*)
-		echo "${ctx}:: unknown stem path kind: ${kind}" >&2
-		return 1
-		;;
-	esac
-
-	return 0
-}
-
 # Build the bin symlink path for one application stem
 #
 # Inputs:
@@ -285,8 +163,18 @@ _auras_stem_path() {
 # - 0 on success
 # - 1 if HOME is unset or stem validation fails
 bin_link_path() {
-	_auras_stem_path "$1" "bin" "bin_link_path"
-	return $?
+	local app_stem="$1"
+
+	validate_app_name_segment "${app_stem}" "bin_link_path" || return 1
+
+	if [[ -z "${HOME:-}" ]]; then
+		echo "bin_link_path:: HOME is not set" >&2
+		return 1
+	fi
+
+	echo "${HOME}/.local/bin/${app_stem}"
+
+	return 0
 }
 
 # Resolve the desktop file path for one application stem
@@ -301,6 +189,16 @@ bin_link_path() {
 # - 0 on success
 # - 1 when HOME is unset or stem validation fails
 desktop_path_for_stem() {
-	_auras_stem_path "$1" "desktop" "desktop_path_for_stem"
-	return $?
+	local app_stem="$1"
+
+	validate_app_name_segment "${app_stem}" "desktop_path_for_stem" || return 1
+
+	if [[ -z "${HOME:-}" ]]; then
+		echo "desktop_path_for_stem:: HOME is not set" >&2
+		return 1
+	fi
+
+	echo "${HOME}/.local/share/applications/${app_stem}.desktop"
+
+	return 0
 }

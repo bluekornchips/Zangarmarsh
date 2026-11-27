@@ -31,11 +31,10 @@ setup_file() {
 setup() {
 	source "$(dirname "${BATS_TEST_FILENAME}")/fixtures.sh"
 	auras_test_setup
-
 	return 0
 }
 
-# Restore HOME after one buff test
+# Remove the isolated temp HOME created for one buff test
 #
 # Side Effects:
 # - Runs auras_home_teardown
@@ -73,7 +72,7 @@ setup_appimage_fixture() {
 	: >"${HOME}/.local/share/applications/demoapp.desktop"
 
 	run ensure_desktop_entry_writable "${HOME}/.local/share/applications/demoapp.desktop"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "ensure_desktop_entry_writable:: refusing to overwrite unmanaged desktop file" <<<"$output"
 }
@@ -84,7 +83,7 @@ setup_appimage_fixture() {
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run write_application_desktop "demoapp" "${appimage}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	grep -q '^Name=demoapp$' "${HOME}/.local/share/applications/demoapp.desktop"
@@ -102,7 +101,7 @@ setup_appimage_fixture() {
 	cd "${AURAS_TEST_HOME}"
 
 	run write_application_desktop "demoapp" "${appimage}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "write_application_desktop:: AppImage path must be absolute" <<<"$output"
 }
@@ -114,7 +113,7 @@ setup_appimage_fixture() {
 	make_managed_desktop "demoapp" || return 1
 
 	run write_application_desktop "demoapp" "${appimage}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	grep -q "Exec=\"${appimage}\" %u" "${HOME}/.local/share/applications/demoapp.desktop"
 }
@@ -127,7 +126,7 @@ setup_appimage_fixture() {
 	: >"${HOME}/.local/share/applications/demoapp.desktop"
 
 	run write_application_desktop "demoapp" "${appimage}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "ensure_desktop_entry_writable:: refusing to overwrite unmanaged desktop file" <<<"$output"
 }
@@ -138,16 +137,15 @@ setup_appimage_fixture() {
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run write_application_desktop "evil/name" "${appimage}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "desktop_path_for_stem:: name must be one segment without slashes" <<<"$output"
 }
 
-@test "bin_link_dir:: echoes bin path under HOME" {
-
-	run bin_link_dir
-	[[ "$status" -eq 0 ]]
-	[[ "$output" == "${HOME}/.local/bin" ]]
+@test "bin_link_path:: echoes bin path under HOME" {
+	run bin_link_path "demoapp"
+	((status == 0))
+	[[ "$output" == "${HOME}/.local/bin/demoapp" ]]
 }
 
 @test "ensure_bin_link_writable:: accepts an unmanaged symlink that targets the AppImage" {
@@ -160,7 +158,7 @@ setup_appimage_fixture() {
 	link_path="$(bin_link_path "demoapp")"
 
 	run ensure_bin_link_writable "${link_path}" "${appimage}" "demoapp"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 }
 
 @test "ensure_bin_link_writable:: refuses unmanaged existing regular file" {
@@ -173,7 +171,7 @@ setup_appimage_fixture() {
 	link_path="$(bin_link_path "demoapp")"
 
 	run ensure_bin_link_writable "${link_path}" "${appimage}" "demoapp"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "ensure_bin_link_writable:: refusing to overwrite unmanaged bin path" <<<"$output"
 }
@@ -182,7 +180,7 @@ setup_appimage_fixture() {
 	setup_appimage_fixture "demoapp" || return 1
 
 	run buff_launcher "demoapp" "${APPIMAGE_PATH}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	grep -q "Exec=\"${APPIMAGE_PATH}\" %u" "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${APPIMAGE_PATH}" ]]
@@ -194,7 +192,7 @@ setup_appimage_fixture() {
 	cd "${AURAS_TEST_HOME}"
 
 	run buff_main "demoapp" "apps/demoapp.AppImage"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	grep -q "Exec=\"${APPIMAGE_PATH}\" %u" "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${APPIMAGE_PATH}" ]]
@@ -207,11 +205,11 @@ setup_appimage_fixture() {
 
 	run buff_launcher "demoapp" "${APPIMAGE_PATH}"
 	chmod 755 "${HOME}/.local/bin"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 	grep -q "buff_launcher:: failed to write bin link" <<<"$output"
 
 	run buff_launcher "demoapp" "${APPIMAGE_PATH}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${APPIMAGE_PATH}" ]]
 }
 
@@ -221,7 +219,7 @@ setup_appimage_fixture() {
 	printf 'keep-me\n' >"${HOME}/.local/bin/demoapp"
 
 	run buff_launcher "demoapp" "${APPIMAGE_PATH}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	[[ "$(cat "${HOME}/.local/bin/demoapp")" == "keep-me" ]]
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
@@ -234,7 +232,7 @@ setup_appimage_fixture() {
 	printf 'keep-me\n' >"${HOME}/.local/bin/demoapp"
 
 	run buff_main "demoapp" "${APPIMAGE_PATH}"
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	[[ "$(cat "${HOME}/.local/bin/demoapp")" == "keep-me" ]]
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
@@ -247,13 +245,13 @@ setup_appimage_fixture() {
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run buff_main "demoapp" "${appimage}"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	grep -q "Exec=\"${appimage}\" %u" "${HOME}/.local/share/applications/demoapp.desktop"
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${appimage}" ]]
 
 	run debuff_appimage "demoapp"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ ! -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ ! -e "${HOME}/.local/bin/demoapp" ]]
@@ -261,16 +259,16 @@ setup_appimage_fixture() {
 
 @test "main:: buff mode requires name" {
 	run bash "$SCRIPT" --buff
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "main:: --buff requires NAME" <<<"$output"
 }
 
 @test "main:: buff mode requires --appimage" {
 	run bash "$SCRIPT" --buff demoapp
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
-	grep -q "main:: --buff requires --appimage PATH" <<<"$output"
+	grep -q "^main:: --buff requires --appimage PATH$" <<<"$output"
 }
 
 @test "main:: rejects legacy positional buff form" {
@@ -279,7 +277,7 @@ setup_appimage_fixture() {
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run bash "$SCRIPT" --buff "${appimage}" demoapp
-	[[ "$status" -eq 1 ]]
+	((status == 1))
 
 	grep -q "main:: Unknown option" <<<"$output"
 }
@@ -290,7 +288,7 @@ setup_appimage_fixture() {
 	local appimage="${appdir}/demoapp.AppImage"
 
 	run bash "$SCRIPT" --appimage "${appimage}" --buff demoapp
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 
 	[[ -f "${HOME}/.local/share/applications/demoapp.desktop" ]]
 	[[ "$(readlink "${HOME}/.local/bin/demoapp")" == "${appimage}" ]]

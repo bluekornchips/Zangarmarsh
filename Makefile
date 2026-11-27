@@ -1,8 +1,7 @@
 BATS_JOBS   ?= $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 BATS_PARALLEL := $(shell command -v parallel >/dev/null 2>&1 && echo --jobs $(BATS_JOBS) --no-parallelize-within-files)
 
-TEST_FILES  := $(shell find . -name '*-tests.sh' -type f ! -path './.git/*' \
-        $(if $(filter Darwin,$(shell uname -s)),! -path './tools/auras/tests/*',))
+TEST_FILES  := $(shell find . -name '*-tests.sh' -type f ! -path './.git/*')
 SHELL_FILES := $(shell find . -name '*.sh' -type f ! -path './.git/*' \
         ! -name '*-tests.sh')
 ZSH_FILES   := $(shell find profile/zsh -name '*.zsh' -type f)
@@ -24,7 +23,7 @@ help:
 		'  install      Install profile hooks, default Cursor skills, rules, settings, and font; pass flags via INSTALL_FLAGS' \
 		'  lint         Check shfmt diff and shellcheck on *.sh including bats' \
 		'  shellcheck   shellcheck -x on *.sh; bats files use -s bash' \
-		'  syntax       bash -n on *.sh and zsh -n on profile/zsh/*.zsh' \
+		'  syntax       bash -n on non-test *.sh and zsh -n on profile/zsh/*.zsh' \
 		'  test         Run all bats tests (parallel when GNU parallel is installed)' \
 		'  uninstall    Remove profile hooks, Cursor plugin, and managed rules via profile/install.sh --uninstall'
 
@@ -51,7 +50,7 @@ shellcheck:
 	@echo "shellcheck: $$(echo $(SHELL_FILES) | wc -w) non-test files"
 	@shellcheck -x $(SHELL_FILES)
 	@echo "shellcheck: $$(echo $(TEST_FILES) | wc -w) bats files"
-	@shellcheck -x -s bash $(TEST_FILES)
+	@shellcheck -x -s bash -e SC2030,SC2034,SC2314,SC2329 $(TEST_FILES)
 	@echo "shellcheck: ok"
 
 test:

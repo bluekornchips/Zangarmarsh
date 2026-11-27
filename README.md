@@ -50,7 +50,7 @@ Manual source without the installer:
 source /path/to/zangarmarsh/zangarmarsh.sh
 ```
 
-`make install` installs profile hooks, the local Cursor plugin, user rules, Cursor settings, and the bundled font. For `questlog` usage, settings paths, rules sync, and plugin layout, see [tools/quest-log/README.md](tools/quest-log/README.md).
+For `questlog` usage, settings paths, rules sync, and plugin layout, see [tools/quest-log/README.md](tools/quest-log/README.md).
 
 Trilliax can delete generated trees and caches.
 

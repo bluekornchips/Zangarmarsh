@@ -58,29 +58,7 @@ _auras_load_lib() {
 	return 0
 }
 
-# Refuse a second mode flag on the same invocation
-#
-# Inputs:
-# - $1 current_mode, already selected mode or empty
-#
-# Returns:
-# - 0 when current_mode is empty
-# - 1 when a mode was already selected
-_auras_require_single_mode() {
-	local current_mode="$1"
-
-	if [[ -n "${current_mode}" ]]; then
-		echo "main:: use only one of --buff or --debuff" >&2
-		return 1
-	fi
-
-	return 0
-}
-
 main() {
-	# Auras has no dry-run flag, so an inherited DRY_RUN must not skip its writes.
-	DRY_RUN=false
-
 	local mode=""
 	local appimage_path=""
 	local app_stem=""
@@ -92,7 +70,11 @@ main() {
 			return 0
 			;;
 		-b | --buff)
-			_auras_require_single_mode "${mode}" || return 1
+			if [[ -n "${mode}" ]]; then
+				echo "main:: use only one of --buff or --debuff" >&2
+				return 1
+			fi
+
 			if (($# < 2)); then
 				echo "main:: --buff requires NAME" >&2
 				return 1
@@ -103,7 +85,11 @@ main() {
 			shift 2
 			;;
 		-d | --debuff)
-			_auras_require_single_mode "${mode}" || return 1
+			if [[ -n "${mode}" ]]; then
+				echo "main:: use only one of --buff or --debuff" >&2
+				return 1
+			fi
+
 			if (($# < 2)); then
 				echo "main:: --debuff requires NAME" >&2
 				return 1
@@ -142,10 +128,20 @@ main() {
 
 	case "${mode}" in
 	buff)
+		if [[ -z "${appimage_path}" ]]; then
+			echo "main:: --buff requires --appimage PATH" >&2
+			return 1
+		fi
+
 		buff_main "${app_stem}" "${appimage_path}"
 		;;
 	debuff)
-		debuff_main "${app_stem}" "${appimage_path}"
+		if [[ -n "${appimage_path}" ]]; then
+			echo "main:: --appimage is only valid with --buff" >&2
+			return 1
+		fi
+
+		debuff_main "${app_stem}"
 		;;
 	*)
 		echo "main:: unknown mode '${mode}'" >&2
@@ -159,6 +155,16 @@ main() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 	set -eo pipefail
 	umask 077
+
+	for arg in "$@"; do
+		case "${arg}" in
+		-h | --help)
+			usage
+			exit 0
+			;;
+		esac
+	done
+
 	_auras_load_lib || exit 1
 	main "$@"
 	exit $?

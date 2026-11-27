@@ -65,7 +65,7 @@ teardown() {
 		type _prompt_git_info
 		type _zangarmarsh_precmd_prompt
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	local expected_prompt="PROMPT=\${_prompt_rendered}"
 	echo "${output}" | grep -Fq "${expected_prompt}"
 	echo "${output}" | grep -q 'build_prompt'
@@ -92,7 +92,7 @@ EOF
 		build_prompt >/dev/null
 		wc -l <'${call_log}'
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "$(echo "${output}" | tr -d '[:space:]')" == "2" ]]
 }
 
@@ -111,7 +111,7 @@ EOF
 		source '${SCRIPT}' || exit 1
 		_prompt_git_info
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" != *git_dir=* ]]
 	[[ "${output}" != *$'\n'* ]]
 	[[ "${output}" == " (${branch})" ]]

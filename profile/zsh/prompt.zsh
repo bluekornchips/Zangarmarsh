@@ -24,78 +24,70 @@ fi
 
 # Read the current branch or short SHA from .git/HEAD with builtins.
 #
-# Inputs:
-# - None, walks from PWD toward the filesystem root
+# Reads environment:
+# - GIT_DIR, used directly when set; otherwise walks from PWD toward the root
 #
 # Outputs:
 # - Branch name or short SHA on stdout when found
 #
 # Returns:
 # - 0 when a ref is printed
-# - 1 when no git directory is found or HEAD cannot be read
+# - 1 when a git directory or GIT_DIR exists but HEAD cannot be read or parsed
+# - 2 when no git directory is found
 _prompt_git_from_head() {
 	# Declare once outside the loop. In zsh, repeated local or typeset of an
 	# existing name prints its value to stdout unless TYPESET_SILENT is set,
 	# and that leak is captured into the prompt via command substitution.
 	local dir="${PWD}"
-	local git_dir
+	local git_dir=""
 	local gitdir_line
 	local head_file
 	local head_content
 
 	if [[ -n "${GIT_DIR:-}" ]]; then
 		git_dir="${GIT_DIR}"
-		head_file="${git_dir}/HEAD"
-		[[ -f "${head_file}" ]] || return 1
-		head_content="$(<"${head_file}")" || return 1
-		head_content="${head_content%%$'\n'*}"
-		if [[ "${head_content}" == ref:\ refs/heads/* ]]; then
-			print -r -- "${head_content#ref: refs/heads/}"
-			return 0
-		fi
+	else
+		while [[ -n "${dir}" ]]; do
+			if [[ -f "${dir}/.git" ]]; then
+				gitdir_line="$(<"${dir}/.git")" || return 1
+				# Worktree pointer: gitdir: /path/to/repo/.git/worktrees/name
+				if [[ "${gitdir_line}" == gitdir:* ]]; then
+					git_dir="${gitdir_line#gitdir:}"
+					git_dir="${git_dir#"${git_dir%%[![:space:]]*}"}"
+					git_dir="${git_dir%"${git_dir##*[![:space:]]}"}"
+					if [[ "${git_dir}" != /* ]]; then
+						git_dir="${dir}/${git_dir}"
+					fi
+				else
+					return 1
+				fi
 
-		((${#head_content} >= 7)) || return 1
-		print -r -- "${head_content[1,7]}"
+				break
+			elif [[ -d "${dir}/.git" ]]; then
+				git_dir="${dir}/.git"
+				break
+			fi
+
+			[[ "${dir}" == "/" ]] && return 2
+			dir="${dir:h}"
+		done
+
+		[[ -n "${git_dir}" ]] || return 2
+	fi
+
+	head_file="${git_dir}/HEAD"
+	[[ -f "${head_file}" ]] || return 1
+	head_content="$(<"${head_file}")" || return 1
+	head_content="${head_content%%$'\n'*}"
+	if [[ "${head_content}" == ref:\ refs/heads/* ]]; then
+		print -r -- "${head_content#ref: refs/heads/}"
 		return 0
 	fi
 
-	while [[ -n "${dir}" ]]; do
-		if [[ -f "${dir}/.git" ]]; then
-			gitdir_line="$(<"${dir}/.git")" || return 1
-			# Worktree pointer: gitdir: /path/to/repo/.git/worktrees/name
-			if [[ "${gitdir_line}" == gitdir:* ]]; then
-				git_dir="${gitdir_line#gitdir: }"
-				git_dir="${git_dir#"${git_dir%%[![:space:]]*}"}"
-				git_dir="${git_dir%"${git_dir##*[![:space:]]}"}"
-				if [[ "${git_dir}" != /* ]]; then
-					git_dir="${dir}/${git_dir}"
-				fi
-			else
-				return 1
-			fi
-		elif [[ -d "${dir}/.git" ]]; then
-			git_dir="${dir}/.git"
-		else
-			[[ "${dir}" == "/" ]] && return 2
-			dir="${dir:h}"
-			continue
-		fi
+	((${#head_content} >= 7)) || return 1
+	print -r -- "${head_content[1,7]}"
 
-		head_file="${git_dir}/HEAD"
-		[[ -f "${head_file}" ]] || return 1
-		head_content="$(<"${head_file}")" || return 1
-		head_content="${head_content%%$'\n'*}"
-		if [[ "${head_content}" == ref:\ refs/heads/* ]]; then
-			print -r -- "${head_content#ref: refs/heads/}"
-			return 0
-		fi
-
-		((${#head_content} >= 7)) || return 1
-		print -r -- "${head_content[1,7]}"
-		return 0
-	done
-
-	return 2
+	return 0
 }
 
 # Resolve git branch suffix for the prompt, HEAD builtins then git fallback.
@@ -109,17 +101,14 @@ _prompt_git_info() {
 	local branch
 	local head_status=0
 	branch="$(_prompt_git_from_head)" || head_status=$?
-	if [[ "${head_status}" -eq 0 ]]; then
-		branch="${branch//\%/%%}"
-		[[ -n "${branch}" ]] && print -r -- " (${branch})"
+	if ((head_status == 1)) && command -v git >/dev/null 2>&1; then
+		branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
+	elif ((head_status != 0)); then
 		return 0
 	fi
 
-	if [[ "${head_status}" -eq 1 ]] && command -v git >/dev/null 2>&1; then
-		branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
-		branch="${branch//\%/%%}"
-		[[ -n "${branch}" ]] && print -r -- " (${branch})"
-	fi
+	branch="${branch//\%/%%}"
+	[[ -n "${branch}" ]] && print -r -- " (${branch})"
 
 	return 0
 }
@@ -144,45 +133,52 @@ build_prompt() {
 		[[ -n "${kube_ctx}" ]] && prompt="${prompt}${CYAN}${kube_ctx}${RESET}"
 	fi
 
-	if [[ "${SHOW_USER}" == "true" || "${SHOW_HOST}" == "true" ]]; then
-		if [[ "${SHOW_USER}" == "true" ]]; then
-			local username="${USER:-}"
-			if [[ -z "${username}" ]]; then
-				username="$(whoami 2>/dev/null || echo 'user')"
-			fi
-
-			if [[ "${SHORTEN_NAMES}" == "true" ]]; then
-				username="${username:0:1}"
-			fi
-
-			username="${username//\%/%%}"
-			prompt="${prompt} ${BLUE}${username}${RESET}"
+	local identity=""
+	if [[ "${SHOW_USER}" == "true" ]]; then
+		local username="${USER:-}"
+		if [[ -z "${username}" ]]; then
+			username="$(whoami 2>/dev/null || echo 'user')"
 		fi
 
-		if [[ "${SHOW_USER}" == "true" && "${SHOW_HOST}" == "true" ]]; then
-			prompt="${prompt}${GREEN}@${RESET}"
+		if [[ "${SHORTEN_NAMES}" == "true" ]]; then
+			username="${username:0:1}"
 		fi
 
-		if [[ "${SHOW_HOST}" == "true" ]]; then
-			local hostname="${HOST:-${HOSTNAME:-}}"
-			if [[ -z "${hostname}" ]]; then
-				hostname="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo 'localhost')"
-			fi
-
-			if [[ "${SHORTEN_NAMES}" == "true" ]]; then
-				hostname="${hostname:0:1}"
-			fi
-
-			hostname="${hostname//\%/%%}"
-			prompt="${prompt}${BLUE}${hostname}${RESET}"
-		fi
+		username="${username//\%/%%}"
+		identity="${BLUE}${username}${RESET}"
 	fi
+
+	if [[ "${SHOW_USER}" == "true" && "${SHOW_HOST}" == "true" ]]; then
+		identity="${identity}${GREEN}@${RESET}"
+	fi
+
+	if [[ "${SHOW_HOST}" == "true" ]]; then
+		local hostname="${HOST:-${HOSTNAME:-}}"
+		if [[ -z "${hostname}" ]]; then
+			hostname="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo 'localhost')"
+		fi
+
+		if [[ "${SHORTEN_NAMES}" == "true" ]]; then
+			hostname="${hostname:0:1}"
+		fi
+
+		hostname="${hostname//\%/%%}"
+		identity="${identity}${BLUE}${hostname}${RESET}"
+	fi
+
+	[[ -n "${identity}" ]] && prompt="${prompt} ${identity}"
 
 	if [[ "${GIT_PROMPT_ENABLED}" == "true" ]]; then
 		prompt="${prompt}${GREEN}$(_prompt_git_info)${RESET}"
 	fi
 
-	local display_pwd="${PWD/#${HOME}/~}"
+	local display_pwd="${PWD}"
+	if [[ "${PWD}" == "${HOME}" ]]; then
+		display_pwd="~"
+	elif [[ "${PWD}" == "${HOME}/"* ]]; then
+		display_pwd="~${PWD#"${HOME}"}"
+	fi
+
 	display_pwd="${display_pwd//\%/%%}"
 	prompt="${prompt} ${BLUE}${display_pwd}${RESET}"
 	prompt="${prompt} ${PROMPT_SYMBOL} "

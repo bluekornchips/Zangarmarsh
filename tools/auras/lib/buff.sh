@@ -51,15 +51,25 @@ ensure_bin_link_writable() {
 	fi
 
 	[[ ! -e "${link_path}" && ! -L "${link_path}" ]] && return 0
-	[[ -L "${link_path}" && "$(readlink "${link_path}")" == "${expected_target}" ]] && return 0
-
-	auras_manages_app_stem "${app_stem}" && return 0
 
 	if [[ -L "${link_path}" ]]; then
+		local current_target
+		current_target="$(readlink "${link_path}")" || return 1
+		[[ "${current_target}" == "${expected_target}" ]] && return 0
+
+		local desktop_path
+		desktop_path="$(desktop_path_for_stem "${app_stem}")" || return 1
+		if desktop_entry_is_auras_managed "${desktop_path}"; then
+			local managed_target
+			managed_target="$(desktop_entry_exec_path "${desktop_path}")" || return 1
+			[[ "${current_target}" == "${managed_target}" ]] && return 0
+		fi
+
 		echo "ensure_bin_link_writable:: refusing to overwrite unmanaged bin symlink: ${link_path}" >&2
-	else
-		echo "ensure_bin_link_writable:: refusing to overwrite unmanaged bin path: ${link_path}" >&2
+		return 1
 	fi
+
+	echo "ensure_bin_link_writable:: refusing to overwrite unmanaged bin path: ${link_path}" >&2
 
 	return 1
 }
@@ -130,8 +140,6 @@ buff_launcher() {
 	local link_path
 	link_path="$(bin_link_path "${app_stem}")" || return 1
 
-	# Check the bin path before writing the desktop. Writing first would make
-	# auras_manages_app_stem pass and allow overwriting an unmanaged bin file.
 	ensure_bin_link_writable "${link_path}" "${resolved_appimage_path}" "${app_stem}" || return 1
 
 	write_application_desktop "${app_stem}" "${resolved_appimage_path}" || return 1
@@ -149,6 +157,9 @@ buff_launcher() {
 # Inputs:
 # - $1 app_stem, desktop file stem and command name
 # - $2 raw_appimage_path, user-supplied AppImage path
+#
+# Side Effects:
+# - Writes the managed desktop entry and bin symlink through buff_launcher
 #
 # Returns:
 # - 0 on success
@@ -170,7 +181,8 @@ buff_main() {
 	validate_app_name_segment "${app_stem}" "buff_main" || return 1
 
 	local resolved_appimage_path
-	resolved_appimage_path="$(prepare_appimage_path "${raw_appimage_path}" "buff_main")" || return 1
+	resolved_appimage_path="$(resolve_appimage_path "${raw_appimage_path}" "buff_main")" || return 1
+	validate_appimage_path "${resolved_appimage_path}" "buff_main" || return 1
 
 	buff_launcher "${app_stem}" "${resolved_appimage_path}"
 

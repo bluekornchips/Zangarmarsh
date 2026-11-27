@@ -91,7 +91,7 @@ install_quest_rules() {
 
 	local source_path
 	for source_path in "${sources[@]}"; do
-		write_atomic "${rules_dir}/zangarmarsh-${source_path##*/}" "${source_path}" "install_quest_rules" || return 1
+		write_atomic "${rules_dir}/zangarmarsh-${source_path##*/}" "${source_path}" "install_quest_rules" "${DRY_RUN:-false}" || return 1
 	done
 
 	local installed=("${rules_dir}"/zangarmarsh-*.mdc)

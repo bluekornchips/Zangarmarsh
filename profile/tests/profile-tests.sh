@@ -30,6 +30,7 @@ setup_file() {
 #
 # Returns:
 # - 0 on success
+# - 1 when fixtures, HOME, or autosuggestions setup fails
 setup() {
 	source "${GIT_ROOT}/tests/fixtures.sh" || return 1
 
@@ -54,10 +55,6 @@ setup() {
 }
 
 @test "profile:: forces HISTFILE over an inherited bash path and sets HISTORY_IGNORE" {
-	local shared
-	shared="$(bash -c "source '${ZANGARMARSH_ROOT}/profile/config.sh' && printf '%s' \"\$ZANGARMARSH_HIST_IGNORE\"")"
-	shared="(${shared//:/|})"
-
 	run env HOME="${HOME}" ZDOTDIR="${ZDOTDIR}" ZANGARMARSH_ROOT="${ZANGARMARSH_ROOT}" \
 		HISTFILE="${HOME}/.bash_history" \
 		zsh -c "
@@ -65,12 +62,12 @@ setup() {
 		printf 'HISTFILE=%s\n' \"\$HISTFILE\"
 		printf 'HISTORY_IGNORE=%s\n' \"\$HISTORY_IGNORE\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "^HISTFILE=${HOME}/.zsh_history$"
-	echo "${output}" | grep -Fq "HISTORY_IGNORE=${shared}"
+	echo "${output}" | grep -Fq "HISTORY_IGNORE=(ls|ll|cd|pwd|clear|history|set *)"
 }
 
-@test "platform.zsh:: nested source does not duplicate PATH entries" {
+@test "platform.zsh:: prepends existing bin dirs and does not duplicate PATH entries" {
 	# Controlled PATH so host duplicates do not mask prepend-once behavior.
 	run env HOME="${HOME}" ZDOTDIR="${ZDOTDIR}" ZANGARMARSH_ROOT="${ZANGARMARSH_ROOT}" \
 		PATH="/usr/bin:/bin" \
@@ -81,8 +78,11 @@ setup() {
 		second=\"\${PATH}\"
 		printf 'FIRST=%s\n' \"\${first}\"
 		printf 'SECOND=%s\n' \"\${second}\"
+		for d in /opt/homebrew/bin /usr/local/bin /usr/local/sbin; do
+			[[ -d \"\${d}\" ]] && printf 'EXISTING=%s\n' \"\${d}\"
+		done
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	local first
 	first="$(echo "${output}" | sed -n 's/^FIRST=//p')"
 	local second
@@ -91,6 +91,11 @@ setup() {
 	local duplicates
 	duplicates="$(echo "${second}" | tr ':' '\n' | sort | uniq -d)"
 	[[ -z "${duplicates}" ]]
+	local existing
+	while IFS= read -r existing; do
+		[[ -n "${existing}" ]] || continue
+		[[ ":${second}:" == *":${existing}:"* ]]
+	done < <(echo "${output}" | sed -n 's/^EXISTING=//p')
 }
 
 @test "integration:: profile loads completion, autosuggestions, and prompt" {
@@ -103,7 +108,7 @@ setup() {
 		zstyle -t ':completion:*:*:*:*:*' menu select && printf 'MENU=1\n'
 		bindkey '^[[A' | grep -q up-line-or-beginning-search && printf 'UP_SEARCH=1\n'
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "fg=8"
 	echo "${output}" | grep -q "zsh-autosuggestions"
 	echo "${output}" | grep -q "^SUGGEST_FN=1$"
@@ -119,7 +124,7 @@ setup() {
 		printf 'HISTSIZE=%s\n' \"\$HISTSIZE\"
 		printf 'SAVEHIST=%s\n' \"\$SAVEHIST\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "^HISTFILE=${HOME}/.zsh_history$"
 	echo "${output}" | grep -q "^HISTSIZE=100000$"
 	echo "${output}" | grep -q "^SAVEHIST=100000$"
@@ -127,7 +132,8 @@ setup() {
 
 @test "integration:: profile warns when zsh-autosuggestions is missing" {
 	rm -rf "${HOME}/.zsh"
+
 	run zsh -c "source '${SCRIPT}'"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q "zsh-autosuggestions not found"
 }

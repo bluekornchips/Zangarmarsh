@@ -41,7 +41,7 @@ setup() {
 		export ZANGARMARSH_ROOT
 		source '${SCRIPT}' && printf 'SIZE=%s\nFILESIZE=%s\n' \"\$HISTSIZE\" \"\$HISTFILESIZE\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "^SIZE=100000$"
 	echo "$output" | grep -q "^FILESIZE=100000$"
 }
@@ -58,7 +58,7 @@ setup() {
 		printf 'HISTFILE=%s\n' \"\$HISTFILE\"
 		printf 'HISTIGNORE=%s\n' \"\$HISTIGNORE\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -q "^HISTFILE=${HOME}/.bash_history$"
 	echo "$output" | grep -q 'set \*'
 }
@@ -74,7 +74,7 @@ setup() {
 		printf 'HISTIGNORE=%s\n' \"\$HISTIGNORE\"
 		printf 'HISTFILE=%s\n' \"\$HISTFILE\"
 	"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	echo "$output" | grep -Fq "HISTIGNORE=${shared}"
 	echo "$output" | grep -q "^HISTFILE=${HOME}/.bash_history$"
 }

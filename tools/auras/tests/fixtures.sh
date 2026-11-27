@@ -56,7 +56,6 @@ auras_home_setup() {
 auras_home_teardown() {
 	[[ -n "${AURAS_TEST_HOME:-}" && -d "${AURAS_TEST_HOME}" ]] && rm -rf "${AURAS_TEST_HOME}"
 	AURAS_TEST_HOME=""
-
 	return 0
 }
 

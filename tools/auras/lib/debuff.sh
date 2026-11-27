@@ -6,23 +6,20 @@
 # Validate that a managed bin symlink may be removed
 #
 # Inputs:
-# - $1 app_stem, command name without path segments
+# - $1 link_path, absolute bin symlink path
 # - $2 expected_target, AppImage path from the managed desktop Exec=
 #
 # Returns:
 # - 0 when no symlink exists or it points at expected_target
 # - 1 when an unmanaged path exists or the symlink target does not match
 ensure_bin_link_removable() {
-	local app_stem="$1"
+	local link_path="$1"
 	local expected_target="$2"
 
-	if [[ -z "${app_stem}" || -z "${expected_target}" ]]; then
-		echo "ensure_bin_link_removable:: app_stem and expected_target are required" >&2
+	if [[ -z "${link_path}" || -z "${expected_target}" ]]; then
+		echo "ensure_bin_link_removable:: link_path and expected_target are required" >&2
 		return 1
 	fi
-
-	local link_path
-	link_path="$(bin_link_path "${app_stem}")" || return 1
 
 	if [[ ! -L "${link_path}" ]]; then
 		[[ ! -e "${link_path}" ]] && return 0
@@ -38,40 +35,6 @@ ensure_bin_link_removable() {
 		echo "ensure_bin_link_removable:: refusing to remove bin symlink with unexpected target: ${link_path}" >&2
 		return 1
 	fi
-
-	return 0
-}
-
-# Remove a bin symlink without ownership checks
-#
-# Inputs:
-# - $1 app_stem, command name without path segments
-#
-# Side Effects:
-# - Removes the symlink when it exists
-#
-# Returns:
-# - 0 on success or when no symlink exists
-# - 1 when path resolution or removal fails
-_auras_unlink_bin_link() {
-	local app_stem="$1"
-
-	if [[ -z "${app_stem}" ]]; then
-		echo "_auras_unlink_bin_link:: app_stem is required" >&2
-		return 1
-	fi
-
-	local link_path
-	link_path="$(bin_link_path "${app_stem}")" || return 1
-
-	[[ ! -L "${link_path}" ]] && return 0
-
-	if ! rm -f "${link_path}"; then
-		echo "_auras_unlink_bin_link:: could not remove ${link_path}" >&2
-		return 1
-	fi
-
-	echo "_auras_unlink_bin_link:: removed ${link_path}"
 
 	return 0
 }
@@ -111,16 +74,26 @@ debuff_appimage() {
 	local exec_target
 	exec_target="$(desktop_entry_exec_path "${desktop_path}")" || return 1
 
+	local link_path
+	link_path="$(bin_link_path "${app_stem}")" || return 1
+
 	# Validate bin link before removing the desktop so a mismatch cannot leave a
 	# half-removed managed launcher.
-	ensure_bin_link_removable "${app_stem}" "${exec_target}" || return 1
+	ensure_bin_link_removable "${link_path}" "${exec_target}" || return 1
 
 	if ! rm -f "${desktop_path}"; then
 		echo "debuff_appimage:: could not remove ${desktop_path}" >&2
 		return 1
 	fi
 
-	_auras_unlink_bin_link "${app_stem}" || return 1
+	if [[ -L "${link_path}" ]]; then
+		if ! rm -f "${link_path}"; then
+			echo "debuff_appimage:: could not remove ${link_path}" >&2
+			return 1
+		fi
+
+		echo "debuff_appimage:: removed ${link_path}"
+	fi
 
 	echo "debuff_appimage:: removed ${desktop_path}"
 
@@ -131,19 +104,15 @@ debuff_appimage() {
 #
 # Inputs:
 # - $1 app_stem, desktop stem without extension
-# - $2 appimage_path, optional raw AppImage path from CLI, rejected when non-empty
+#
+# Side Effects:
+# - Removes the managed desktop entry and bin symlink through debuff_appimage
 #
 # Returns:
 # - 0 on success
 # - 1 on validation or removal failure
 debuff_main() {
 	local app_stem="$1"
-	local appimage_path="$2"
-
-	if [[ -n "${appimage_path}" ]]; then
-		echo "debuff_main:: --appimage is only valid with --buff" >&2
-		return 1
-	fi
 
 	if [[ -z "${app_stem}" ]]; then
 		echo "debuff_main:: --debuff requires NAME" >&2

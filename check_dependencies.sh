@@ -14,7 +14,7 @@ REQUIRED_COMMANDS=(bash bats jq shellcheck shfmt zsh)
 # - 0 when every required command exists
 # - 1 when REQUIRED_COMMANDS is empty or any command is missing
 check_dependencies() {
-	if [[ "${#REQUIRED_COMMANDS[@]}" -eq 0 ]]; then
+	if ((${#REQUIRED_COMMANDS[@]} == 0)); then
 		echo "check_dependencies:: REQUIRED_COMMANDS is empty" >&2
 		return 1
 	fi
@@ -27,7 +27,7 @@ check_dependencies() {
 		fi
 	done
 
-	if [[ "${#missing[@]}" -gt 0 ]]; then
+	if ((${#missing[@]} > 0)); then
 		echo "check_dependencies:: missing: ${missing[*]}" >&2
 		return 1
 	fi

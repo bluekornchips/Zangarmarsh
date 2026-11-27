@@ -69,27 +69,6 @@ _penv_install_dependencies() {
 	return 1
 }
 
-# Refuse to source a missing or symlinked activate script
-#
-# Inputs:
-# - $1 activate_path, path to the venv activate script
-# - $2 caller_name, prefix for error messages
-#
-# Returns:
-# - 0 when activate_path is a regular file
-# - 1 when the path is a symlink or not a regular file
-_penv_refuse_bad_activate() {
-	local activate_path="$1"
-	local caller_name="$2"
-
-	if [[ -L "${activate_path}" || ! -f "${activate_path}" ]]; then
-		echo "${caller_name}:: refusing to source ${activate_path}" >&2
-		return 1
-	fi
-
-	return 0
-}
-
 # Create a .venv with the requested interpreter and activate it
 #
 # Inputs:
@@ -116,9 +95,13 @@ EOF
 		return 1
 	fi
 
-	_penv_refuse_bad_activate "${env_name}/bin/activate" "_penv_create_and_activate" || return 1
+	local activate_path="${env_name}/bin/activate"
+	if [[ -L "${activate_path}" || ! -f "${activate_path}" ]]; then
+		echo "_penv_create_and_activate:: refusing to source ${activate_path}" >&2
+		return 1
+	fi
 
-	if ! source "${env_name}/bin/activate" >/dev/null 2>&1; then
+	if ! source "${activate_path}" >/dev/null 2>&1; then
 		echo "_penv_create_and_activate:: Failed to activate virtual environment" >&2
 		return 1
 	fi
@@ -174,8 +157,9 @@ _penv_print_python_candidates() {
 # - Creates a sibling worktree when using the shortcut form
 #
 # Returns:
-# - 0 on success
-# - 1 if not in a git repository or git worktree fails
+# - git worktree exit status on pass-through and shortcut creation
+# - 1 when not in a git repository, arguments are invalid, or no default base
+#   branch can be determined
 gw() {
 	local git_root
 	git_root="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -267,17 +251,13 @@ Examples:
 EOF
 			return 0
 			;;
-		python[0-9]*)
-			if [[ ! "$1" =~ ^python[0-9]+([.][0-9]+)*$ ]]; then
-				echo "penv:: Unknown option '${1}'" >&2
-				echo "penv:: Use 'penv --help' for usage information" >&2
-				return 1
+		*)
+			if [[ "$1" =~ ^python[0-9]+([.][0-9]+)*$ ]]; then
+				python_version="${1}"
+				shift
+				continue
 			fi
 
-			python_version="${1}"
-			shift
-			;;
-		*)
 			echo "penv:: Unknown option '${1}'" >&2
 			echo "penv:: Use 'penv --help' for usage information" >&2
 			return 1
@@ -309,6 +289,7 @@ EOF
 			echo "penv:: Failed to create staging directory" >&2
 			return 1
 		}
+
 		mv "${env_name}" "${old_env}/venv" || {
 			echo "penv:: Failed to move existing environment" >&2
 			rmdir "${old_env}" 2>/dev/null || true
@@ -413,6 +394,9 @@ tfp() {
 # - $1 plan_path, plan file to apply
 # - $@ after plan_path forwarded to terraform apply
 #
+# Side Effects:
+# - Runs terraform apply on the plan file
+#
 # Returns:
 # - Terraform exit status
 # - 1 when the plan path is missing, terraform is missing, or the plan file is absent
@@ -462,6 +446,7 @@ if [[ "${ZANGARMARSH_LAZY_LOADING:-true}" == "true" ]] && [[ "${ZANGARMARSH_ENAB
 		fi
 
 		echo "nvm:: NVM command not available after loading" >&2
+
 		return 1
 	}
 elif [[ "${ZANGARMARSH_ENABLE_NVM:-true}" == "true" ]]; then

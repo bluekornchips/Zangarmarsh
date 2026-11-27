@@ -63,7 +63,7 @@ teardown() {
 
 @test "main:: --help exits 0 and prints usage" {
 	run "${SCRIPT}" --help
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Usage:" <<<"${output}"
 	grep -q -- "--zsh" <<<"${output}"
 	grep -q -- "--bash" <<<"${output}"
@@ -71,13 +71,13 @@ teardown() {
 
 @test "main:: -h exits 0 and prints usage" {
 	run "${SCRIPT}" -h
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Usage:" <<<"${output}"
 }
 
 @test "main:: unknown option returns 1" {
 	run "${SCRIPT}" --bogus
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "unknown option" <<<"${output}"
 }
 
@@ -88,14 +88,14 @@ teardown() {
 
 	run env HOME="${HOME}" ZANGARMARSH_ROOT="${other_root}" \
 		"${SCRIPT}" --dry-run --zsh
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -Fq "${GIT_ROOT}/zangarmarsh.sh"
 	! grep -Fq "${other_root}/zangarmarsh.sh" <<<"${output}"
 }
 
 @test "validate_install_env:: fails when HOME is empty" {
 	HOME="" run validate_install_env
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "HOME is required" <<<"${output}"
 }
 
@@ -104,9 +104,12 @@ teardown() {
 	expected="$(printf '%s\nsource %q\n%s' "${RC_BLOCK_START}" "${ZANGARMARSH_ROOT}/zangarmarsh.sh" "${RC_BLOCK_END}")"
 
 	run _rc_block
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${expected}" ]]
-	[[ "$(printf '%s\n' "$(_rc_block)" | wc -c)" -eq $((${#output} + 1)) ]]
+	local expected_bytes="${#expected}"
+	local actual_bytes
+	actual_bytes="$(_rc_block | wc -c)"
+	((actual_bytes == expected_bytes))
 }
 
 @test "_rc_block:: quotes a root that contains shell metacharacters" {
@@ -116,49 +119,49 @@ teardown() {
 	block="$(ZANGARMARSH_ROOT="${weird_root}" _rc_block)"
 
 	run bash -c "${block}"
-	[[ "${status}" -ne 0 ]]
+	((status != 0))
 	[[ ! -e "${marker}" ]]
 }
 
 @test "bash_rc_path:: resolves ~/.bashrc on Linux" {
-	# Stub the platform id so bash_rc_path takes the Linux branch
+	# Stub the OS family so bash_rc_path takes the Linux branch
 	#
 	# Outputs:
-	# - linux-amd64 on stdout
+	# - linux on stdout
 	#
 	# Returns:
 	# - 0 always
-	_detect_platform() {
-		echo "linux-amd64"
+	detect_platform_os() {
+		echo "linux"
 		return 0
 	}
 
 	run bash_rc_path
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${HOME}/.bashrc" ]]
 }
 
 @test "bash_rc_path:: resolves ~/.bash_profile on macOS" {
-	# Stub the platform id so bash_rc_path takes the macOS branch
+	# Stub the OS family so bash_rc_path takes the macOS branch
 	#
 	# Outputs:
-	# - darwin-arm64 on stdout
+	# - macos on stdout
 	#
 	# Returns:
 	# - 0 always
-	_detect_platform() {
-		echo "darwin-arm64"
+	detect_platform_os() {
+		echo "macos"
 		return 0
 	}
 
 	run bash_rc_path
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${HOME}/.bash_profile" ]]
 }
 
 @test "install_zangarmarsh:: creates RC_FILE with the marked block" {
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Installing into" <<<"${output}"
 
 	printf '%s\n' "$(_rc_block)" >"${HOME}/expected.zshrc"
@@ -169,7 +172,7 @@ teardown() {
 	printf 'alias ll="ls -l"' >"${RC_FILE}"
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 
 	printf 'alias ll="ls -l"\n%s\n' "$(_rc_block)" >"${HOME}/expected.zshrc"
 	cmp -s "${HOME}/expected.zshrc" "${RC_FILE}"
@@ -179,9 +182,11 @@ teardown() {
 	install_zangarmarsh "${RC_FILE}" >/dev/null || return 1
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Already installed" <<<"${output}"
-	[[ "$(grep -Fcx "${RC_BLOCK_START}" "${RC_FILE}")" -eq 1 ]]
+	local block_count
+	block_count="$(grep -Fcx "${RC_BLOCK_START}" "${RC_FILE}")"
+	((block_count == 1))
 }
 
 @test "install_zangarmarsh:: replaces a stale block in place and keeps other lines" {
@@ -194,7 +199,7 @@ teardown() {
 	} >"${RC_FILE}"
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 
 	printf 'alias ll="ls -l"\n%s\nexport EDITOR=vi\n' "$(_rc_block)" >"${HOME}/expected.zshrc"
 	cmp -s "${HOME}/expected.zshrc" "${RC_FILE}"
@@ -205,7 +210,7 @@ teardown() {
 	cp "${RC_FILE}" "${HOME}/before.zshrc"
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "unmatched Zangarmarsh markers" <<<"${output}"
 	cmp -s "${HOME}/before.zshrc" "${RC_FILE}"
 }
@@ -219,7 +224,7 @@ export NVM_DIR="\$HOME/.nvm"
 EOF
 
 	run install_zangarmarsh "${BASH_RC}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -Fqx "export NVM_DIR=\"\$HOME/.nvm\"" "${BASH_RC}"
 	grep -Fq 'nvm.sh' "${BASH_RC}"
 	grep -Fqx "${RC_BLOCK_START}" "${BASH_RC}"
@@ -229,7 +234,7 @@ EOF
 	DRY_RUN=true
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Would install into" <<<"${output}"
 	[[ ! -e "${RC_FILE}" ]]
 }
@@ -240,7 +245,7 @@ EOF
 	ln -s "${real_rc}" "${RC_FILE}"
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -L "${RC_FILE}" ]]
 	grep -Fqx 'alias ll="ls -l"' "${real_rc}"
 	grep -Fqx "${RC_BLOCK_START}" "${real_rc}"
@@ -250,13 +255,13 @@ EOF
 	mkdir -p "${RC_FILE}"
 
 	run install_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "rc path is a directory" <<<"${output}"
 }
 
 @test "uninstall_zangarmarsh:: reports not installed when RC_FILE is missing" {
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Not installed" <<<"${output}"
 }
 
@@ -267,7 +272,7 @@ EOF
 	} >"${RC_FILE}"
 
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Removing from" <<<"${output}"
 	[[ "$(cat "${RC_FILE}")" == 'alias ll="ls -l"' ]]
 }
@@ -280,7 +285,7 @@ EOF
 	} >"${RC_FILE}"
 
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "$(cat "${RC_FILE}")" == 'alias ll="ls -l"' ]]
 }
 
@@ -290,12 +295,12 @@ EOF
 	ln -s "${real_rc}" "${RC_FILE}"
 
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ -L "${RC_FILE}" ]]
 	grep -Fqx 'alias ll="ls -l"' "${real_rc}"
-	matched=0
+	local matched=0
 	grep -Fq "${RC_BLOCK_START}" "${real_rc}" && matched=1
-	[[ "${matched}" -eq 0 ]]
+	((matched == 0))
 }
 
 @test "uninstall_zangarmarsh:: dry-run reports the change without writing" {
@@ -303,7 +308,7 @@ EOF
 	DRY_RUN=true
 
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Would remove" <<<"${output}"
 	grep -Fqx "${RC_BLOCK_START}" "${RC_FILE}"
 }
@@ -312,22 +317,22 @@ EOF
 	printf 'source "/other/root/zangarmarsh.sh"\n' >"${RC_FILE}"
 
 	run uninstall_zangarmarsh "${RC_FILE}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "Not installed" <<<"${output}"
 	grep -Fqx 'source "/other/root/zangarmarsh.sh"' "${RC_FILE}"
 }
 
 @test "quest_log_plugin_dir:: resolves under HOME" {
 	run quest_log_plugin_dir
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ "${output}" == "${HOME}/.cursor/plugins/local/quest-log" ]]
 }
 
-@test "install_quest_log:: dry-run makes no changes" {
+@test "apply_quest_log:: dry-run makes no changes" {
 	DRY_RUN=true
 
-	run install_quest_log
-	[[ "${status}" -eq 0 ]]
+	run apply_quest_log
+	((status == 0))
 	grep -q "would replace" <<<"${output}"
 	grep -q "Would write" <<<"${output}"
 	[[ ! -e "$(quest_log_plugin_dir)" ]]
@@ -335,9 +340,9 @@ EOF
 	[[ ! -e "$(cursor_user_settings_path)" ]]
 }
 
-@test "install_quest_log:: installs the plugin, prefixed rules, and settings under HOME" {
-	run install_quest_log
-	[[ "${status}" -eq 0 ]]
+@test "apply_quest_log:: installs the plugin, prefixed rules, and settings under HOME" {
+	run apply_quest_log
+	((status == 0))
 	[[ -f "$(quest_log_plugin_dir)/.cursor-plugin/plugin.json" ]]
 	[[ -f "$(quest_log_rules_dir)/zangarmarsh-always.mdc" ]]
 	[[ -f "$(cursor_user_settings_path)" ]]
@@ -346,39 +351,39 @@ EOF
 
 @test "uninstall_quest_plugin:: reports not installed when the directory is absent" {
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "not installed" <<<"${output}"
 }
 
 @test "uninstall_quest_plugin:: removes an installed plugin directory" {
-	install_quest_log >/dev/null || return 1
+	apply_quest_log >/dev/null || return 1
 
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -e "$(quest_log_plugin_dir)" ]]
 }
 
 @test "uninstall_quest_plugin:: dry-run makes no changes" {
-	install_quest_log >/dev/null || return 1
+	apply_quest_log >/dev/null || return 1
 	DRY_RUN=true
 
 	run uninstall_quest_plugin
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -q "would remove" <<<"${output}"
 	[[ -e "$(quest_log_plugin_dir)" ]]
 }
 
-@test "uninstall_quest_rules:: removes prefixed rules installed by install_quest_log" {
-	install_quest_log >/dev/null || return 1
+@test "uninstall_quest_rules:: removes prefixed rules installed by apply_quest_log" {
+	apply_quest_log >/dev/null || return 1
 
 	run uninstall_quest_rules
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -f "$(quest_log_rules_dir)/zangarmarsh-always.mdc" ]]
 }
 
 @test "integration:: install then uninstall removes the block, plugin, and rules" {
 	run "${SCRIPT}"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -Fqx "${RC_BLOCK_START}" "${RC_FILE}"
 	grep -Fqx "${RC_BLOCK_START}" "${BASH_RC}"
 	[[ -f "$(quest_log_plugin_dir)/.cursor-plugin/plugin.json" ]]
@@ -387,13 +392,13 @@ EOF
 	[[ -f "$(user_fonts_dir)/DejaVuSansMono.ttf" ]]
 
 	run "${SCRIPT}" --uninstall
-	[[ "${status}" -eq 0 ]]
-	matched=0
+	((status == 0))
+	local matched=0
 	grep -Fq "zangarmarsh.sh" "${RC_FILE}" && matched=1
-	[[ "${matched}" -eq 0 ]]
+	((matched == 0))
 	matched=0
 	grep -Fq "zangarmarsh.sh" "${BASH_RC}" && matched=1
-	[[ "${matched}" -eq 0 ]]
+	((matched == 0))
 	[[ ! -e "$(quest_log_plugin_dir)" ]]
 	[[ ! -f "$(quest_log_rules_dir)/zangarmarsh-always.mdc" ]]
 	[[ -f "$(cursor_user_settings_path)" ]]
@@ -402,21 +407,21 @@ EOF
 
 @test "integration:: --zsh installs only into ~/.zshrc" {
 	run "${SCRIPT}" --zsh
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -Fqx "${RC_BLOCK_START}" "${RC_FILE}"
 	[[ ! -e "${BASH_RC}" ]]
 }
 
 @test "integration:: --bash installs only into the bash rc file" {
 	run "${SCRIPT}" --bash
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -Fqx "${RC_BLOCK_START}" "${BASH_RC}"
 	[[ ! -e "${RC_FILE}" ]]
 }
 
 @test "integration:: --dry-run makes no changes" {
 	run "${SCRIPT}" --dry-run
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	[[ ! -e "${RC_FILE}" ]]
 	[[ ! -e "${BASH_RC}" ]]
 	[[ ! -e "$(quest_log_plugin_dir)" ]]
@@ -427,7 +432,7 @@ EOF
 	"${SCRIPT}" >/dev/null || return 1
 
 	run "${SCRIPT}" --dry-run --uninstall
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	grep -Fq "zangarmarsh.sh" "${RC_FILE}"
 	grep -Fq "zangarmarsh.sh" "${BASH_RC}"
 	[[ -e "$(quest_log_plugin_dir)" ]]
@@ -438,7 +443,7 @@ EOF
 	mkdir -p "${RC_FILE}"
 
 	run main --zsh
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	[[ -f "$(quest_log_plugin_dir)/.cursor-plugin/plugin.json" ]]
 	[[ -f "$(quest_log_rules_dir)/zangarmarsh-always.mdc" ]]
 }
@@ -457,7 +462,7 @@ EOF
 	}
 
 	run main
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "forced failure" <<<"${output}"
 	[[ ! -e "${HOME}/.zshrc" ]]
 	[[ ! -e "${HOME}/.bashrc" ]]
@@ -479,9 +484,9 @@ EOF
 	}
 
 	run main --uninstall
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	grep -q "forced failure" <<<"${output}"
-	matched=0
+	local matched=0
 	grep -Fq "zangarmarsh.sh" "${RC_FILE}" && matched=1
-	[[ "${matched}" -eq 0 ]]
+	((matched == 0))
 }

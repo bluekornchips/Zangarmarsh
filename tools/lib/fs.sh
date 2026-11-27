@@ -3,14 +3,15 @@
 # Atomic file writes, symlink updates, and owned-path checks
 #
 
-# Create a directory when DRY_RUN is not true
+# Create a directory when dry_run is not true
 #
 # Inputs:
 # - $1 dir_path, directory to create
 # - $2 label, prefix for error messages
+# - $3 dry_run, optional true or false, default false
 #
-# Reads environment:
-# - DRY_RUN, when true skip creation and return 0
+# Side Effects:
+# - Creates dir_path via mkdir -p when dry_run is not true
 #
 # Returns:
 # - 0 on success or dry-run
@@ -18,8 +19,9 @@
 ensure_dir() {
 	local dir_path="$1"
 	local label="${2:-ensure_dir}"
+	local dry_run="${3:-false}"
 
-	[[ "${DRY_RUN:-false}" == "true" ]] && return 0
+	[[ "${dry_run}" == "true" ]] && return 0
 
 	if [[ ! -d "${dir_path}" ]] && ! mkdir -p "${dir_path}"; then
 		echo "${label}:: Failed to create directory: ${dir_path}" >&2
@@ -35,12 +37,10 @@ ensure_dir() {
 # - $1 dest, destination path
 # - $2 source, optional source file; when empty, read content from stdin
 # - $3 label, prefix for error messages
-#
-# Reads environment:
-# - DRY_RUN, when true report without writing
+# - $4 dry_run, optional true or false, default false
 #
 # Side Effects:
-# - Sets WRITE_ATOMIC_OUTCOME to unchanged, created, updated, or dry-run
+# - Sets WRITE_ATOMIC_OUTCOME to unchanged, created, updated, dry-run, or error
 # - Replaces dest via a same-directory temp file and mv -f when content differs
 #
 # Notes:
@@ -49,10 +49,13 @@ ensure_dir() {
 # Returns:
 # - 0 on success, including dry-run and unchanged
 # - 1 when the parent cannot be prepared or the write fails
+# WRITE_ATOMIC_OUTCOME is read by callers such as install_dejavu_font.
+# shellcheck disable=SC2034
 write_atomic() {
 	local dest="$1"
 	local source="${2:-}"
 	local label="${3:-write_atomic}"
+	local dry_run="${4:-false}"
 
 	WRITE_ATOMIC_OUTCOME="error"
 
@@ -65,13 +68,13 @@ write_atomic() {
 		display_path="${display_dir}/$(basename "${dest}")"
 	fi
 
-	if [[ "${DRY_RUN:-false}" == "true" ]]; then
+	if [[ "${dry_run}" == "true" ]]; then
 		echo "Would write: ${display_path}"
 		WRITE_ATOMIC_OUTCOME="dry-run"
 		return 0
 	fi
 
-	ensure_dir "${parent}" "${label}" || return 1
+	ensure_dir "${parent}" "${label}" "${dry_run}" || return 1
 
 	local temp
 	temp="$(mktemp "${parent}/.zangarmarsh.XXXXXX")" || {
@@ -128,7 +131,7 @@ write_atomic() {
 		return 1
 	fi
 
-	if [[ "${existed}" -eq 1 ]]; then
+	if ((existed == 1)); then
 		echo "Updated: ${display_path}"
 		WRITE_ATOMIC_OUTCOME="updated"
 	else
@@ -146,11 +149,11 @@ write_atomic() {
 # - $2 target, symlink target
 # - $3 label, prefix for error messages
 #
-# Reads environment:
-# - DRY_RUN, when true report without linking
+# Side Effects:
+# - Creates or replaces link_path via ln -sfn and writes status to stdout
 #
 # Returns:
-# - 0 on success or dry-run
+# - 0 on success
 # - 1 when the parent cannot be prepared or ln fails
 link_atomic() {
 	local link_path="$1"
@@ -159,11 +162,6 @@ link_atomic() {
 
 	local parent
 	parent="$(dirname "${link_path}")"
-
-	if [[ "${DRY_RUN:-false}" == "true" ]]; then
-		echo "Would link: ${link_path} -> ${target}"
-		return 0
-	fi
 
 	ensure_dir "${parent}" "${label}" || return 1
 
@@ -194,11 +192,12 @@ link_atomic() {
 # - $3 label, prefix for error messages
 #
 # Reads environment:
-# - HOME, required when walking for symlink components
+# - HOME, always required; path must equal HOME or sit under HOME
 #
 # Returns:
 # - 0 when the path is absolute, has no traversal, no trailing slash, no symlink
-#   component below HOME, and sits under allowed_root
+#   component below HOME, equals or sits under allowed_root, and equals or sits
+#   under HOME
 # - 1 otherwise
 owned_path() {
 	local path="$1"

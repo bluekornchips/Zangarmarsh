@@ -14,13 +14,12 @@ Pragmatic review criteria for bash and shell script repositories. Focus on secur
 
 ## Critical Security Must Fix
 
-- [ ] _Unquoted variables_: Quote every expansion as `"$var"`, never `$var`
+- [ ] _Unquoted variables_: Quote every expansion as `"${var}"`, never `$var`
 - [ ] _No `eval`/`exec`_: Use parameter expansion or functions instead
 - [ ] _No hardcoded secrets_: Read secrets from environment variables or config files
 - [ ] _Input validation_: Validate user inputs and external data before use
 - [ ] _Temporary file cleanup_: Use `trap` for temp dirs the script created; short-lived temp files may use `rm` in the same scope
 - [ ] _Secure temp files_: Create temp files with `mktemp` and `chmod 0600`
-- [ ] _Trap handlers_: Configure `EXIT` and `ERR` traps for cleanup
 - [ ] _Explicit paths_: Use explicit paths for destructive ops, `rm -v ./*` not `rm *`
 - [ ] _Command validation_: Check external commands exist before use
 
@@ -60,7 +59,7 @@ Pragmatic review criteria for bash and shell script repositories. Focus on secur
 
 ## Variables and Quoting
 
-- [ ] _Always quoted_: Quote all expansions as `"$var"` or `"${var}"`
+- [ ] _Always quoted_: Quote all expansions as `"${var}"`
 - [ ] _Array usage_: Lists use arrays, not space-separated strings
 - [ ] _Array expansion_: Expand elements with `"${array[@]}"`
 - [ ] _Command substitution_: Use `$(command)`, not backticks

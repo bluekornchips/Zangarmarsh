@@ -139,12 +139,12 @@ check_dependencies() {
 
   local cmd
   for cmd in "${REQUIRED_COMMANDS[@]}"; do
-    if ! command -v "$cmd" >/dev/null 2>&1; then
-      missing+=("$cmd")
+    if ! command -v "${cmd}" >/dev/null 2>&1; then
+      missing+=("${cmd}")
     fi
   done
 
-  if [[ "${#missing[@]}" -gt 0 ]]; then
+  if ((${#missing[@]} > 0)); then
     echo "check_dependencies:: missing dependencies: ${missing[*]}" >&2
     return 1
   fi
@@ -169,7 +169,7 @@ validate_token() {
     return 0
   fi
 
-  if [[ "${#API_TOKEN}" -lt 8 ]]; then
+  if ((${#API_TOKEN} < 8)); then
     echo "validate_token:: API_TOKEN is too short" >&2
     return 1
   fi
@@ -198,7 +198,7 @@ health_check() {
     errors=$((errors + 1))
   fi
 
-  if [[ "${errors}" -eq 0 ]]; then
+  if ((errors == 0)); then
     echo "health_check:: passed"
     return 0
   fi
@@ -209,7 +209,7 @@ health_check() {
 }
 
 main() {
-  while [[ $# -gt 0 ]]; do
+  while (($# > 0)); do
     case "$1" in
       -h | --help)
         usage
@@ -297,7 +297,7 @@ setup() {
   PATH="${mock_bin}:${PATH}"
 
   run health_check
-  [[ "${status}" -eq 0 ]]
+  ((status == 0))
   echo "${output}" | grep -q "health_check:: passed"
 }
 
@@ -305,7 +305,7 @@ setup() {
   REQUIRED_COMMANDS=("missing-jq" "missing-curl")
 
   run main --health-check
-  [[ "${status}" -eq 1 ]]
+  ((status == 1))
   echo "${output}" | grep -q "check_dependencies:: missing dependencies"
 }
 ```

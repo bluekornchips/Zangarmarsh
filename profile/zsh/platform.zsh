@@ -8,17 +8,10 @@ if [[ -z "${PLATFORM_OS:-}" ]]; then
 	apply_platform_env || return 1
 fi
 
-# Prepend each existing bin directory that is not already on PATH. The last
-# directory in the list ends up first, so Homebrew wins over /usr/local.
-() {
-	typeset -U path
-	local path_dir
-	for path_dir in /usr/local/sbin /usr/local/bin /opt/homebrew/bin; do
-		if [[ -d "${path_dir}" && ":${PATH}:" != *":${path_dir}:"* ]]; then
-			PATH="${path_dir}:${PATH}"
-		fi
-	done
-}
+# Prepend each existing bin directory. typeset -U path drops duplicates, and
+# Homebrew ends up first because it is listed last among the prepended dirs.
+typeset -gU path
+path=(/opt/homebrew/bin(N-/) /usr/local/bin(N-/) /usr/local/sbin(N-/) "${path[@]}")
 
 case "${PLATFORM_OS}" in
 macos)

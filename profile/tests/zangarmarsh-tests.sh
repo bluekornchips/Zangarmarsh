@@ -56,13 +56,13 @@ teardown() {
 
 @test "zangarmarsh:: refuses execution" {
 	run bash "${SCRIPT}"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "zangarmarsh:: source this file instead of executing it"
 }
 
 @test "zangarmarsh:: refuses a non-interactive bash source" {
 	run env -u ZANGARMARSH_TEST bash --noprofile --norc -c "source '${SCRIPT}'"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "zangarmarsh:: interactive shell required"
 }
 
@@ -70,7 +70,7 @@ teardown() {
 	command -v zsh >/dev/null 2>&1 || skip "zsh not available"
 
 	run env -u ZANGARMARSH_TEST zsh -c "source '${SCRIPT}'"
-	[[ "${status}" -eq 1 ]]
+	((status == 1))
 	echo "${output}" | grep -q "zangarmarsh:: interactive shell required"
 }
 
@@ -79,7 +79,7 @@ teardown() {
 		source '${SCRIPT}' || exit 1
 		printf 'ROOT=%s\n' \"\${ZANGARMARSH_ROOT}\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q '^ROOT=.'
 }
 
@@ -91,7 +91,7 @@ teardown() {
 		[[ \"\${ZANGARMARSH_ROOT}\" == \"\${first_root}\" ]] || exit 3
 		printf 'ROOT=%s\n' \"\${first_root}\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -q '^ROOT=.'
 }
 
@@ -106,7 +106,7 @@ teardown() {
 		source '${TEST_DIR}/zangarmarsh.sh' || exit 1
 		printf 'ROOT=%s\n' \"\${ZANGARMARSH_ROOT}\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -qx "ROOT=${TEST_DIR}"
 }
 
@@ -124,7 +124,7 @@ teardown() {
 		source '${SCRIPT}' || exit 1
 		printf 'ROOT=%s\n' \"\${ZANGARMARSH_ROOT}\"
 	"
-	[[ "${status}" -eq 0 ]]
+	((status == 0))
 	echo "${output}" | grep -qx "ROOT=${expected_root}"
 }
 
@@ -147,7 +147,7 @@ teardown() {
 	"
 	local cmd_status="${status}"
 	rm -rf "${home}"
-	[[ "${cmd_status}" -eq 0 ]]
+	((cmd_status == 0))
 	local expected_prompt="\${_prompt_rendered}"
 	echo "${output}" | grep -Fq "${expected_prompt}"
 	echo "${output}" | grep -q 'build_prompt is a shell function'

@@ -39,28 +39,28 @@ setup() {
 @test "_detect_platform:: returns a canonical id" {
 
 	run _detect_platform
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == *-amd64 || "$output" == *-arm64 ]]
 }
 
 @test "platform_os_from_id:: maps darwin ids to macos" {
 
 	run platform_os_from_id "darwin-arm64"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "macos" ]]
 }
 
 @test "platform_os_from_id:: maps linux ids to linux" {
 
 	run platform_os_from_id "linux-amd64"
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "linux" ]]
 }
 
 @test "detect_platform_os:: returns macos or linux" {
 
 	run detect_platform_os
-	[[ "$status" -eq 0 ]]
+	((status == 0))
 	[[ "$output" == "macos" || "$output" == "linux" ]]
 }
 
@@ -79,6 +79,13 @@ setup() {
 
 	apply_platform_env || return 1
 
-	[[ "${PLATFORM}" == "$(_detect_platform)" ]]
-	[[ "${PLATFORM_OS}" == "$(platform_os_from_id "${PLATFORM}")" ]]
+	local expected_os
+	case "$(uname -s)" in
+	Darwin) expected_os="macos" ;;
+	Linux) expected_os="linux" ;;
+	*) return 1 ;;
+	esac
+
+	[[ "${PLATFORM}" == *-amd64 || "${PLATFORM}" == *-arm64 ]]
+	[[ "${PLATFORM_OS}" == "${expected_os}" ]]
 }

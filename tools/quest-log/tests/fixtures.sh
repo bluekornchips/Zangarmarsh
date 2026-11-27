@@ -28,6 +28,13 @@ create_test_plugin_source() {
 		echo "skill body" >"${plugin_dir}/skills/${skill}/SKILL.md"
 	done
 
+	cat >"${plugin_dir}/skills/blueberry/SKILL.md" <<'EOF'
+# Blueberry
+
+1. [blue-review](../blue-review/SKILL.md)
+2. [blue-penmanship](../blue-penmanship/SKILL.md)
+EOF
+
 	echo '{"name":"quest-log"}' >"${plugin_dir}/.cursor-plugin/plugin.json"
 	echo "rule body" >"${plugin_dir}/rules/always.mdc"
 
@@ -82,9 +89,63 @@ quest_log_test_home() {
 quest_log_test_teardown() {
 	if [[ -n "${TEST_TEMP_DIR}" ]] && [[ -d "${TEST_TEMP_DIR}" ]]; then
 		if ! rm -rf "${TEST_TEMP_DIR}"; then
-			echo "Failed to cleanup test directory: ${TEST_TEMP_DIR}" >&2
+			echo "quest_log_test_teardown:: Failed to cleanup test directory: ${TEST_TEMP_DIR}" >&2
 		fi
 	fi
+
+	return 0
+}
+
+# Isolate HOME and source plugin and rules libraries for one plugin test
+#
+# Side Effects:
+# - Sets and exports DRY_RUN=false and creates a temporary HOME
+# - Sources plugin.sh and rules.sh
+#
+# Returns:
+# - 0 on success
+# - 1 when sourcing or directory change fails
+plugin_lib_test_setup() {
+	local return_dir="${PWD}"
+
+	DRY_RUN=false
+	export DRY_RUN
+	quest_log_test_home "quest-log-plugin-test"
+
+	cd "${ZANGARMARSH_ROOT}" || return 1
+	source "${QUEST_LOG_ROOT}/lib/plugin.sh" || return 1
+	source "${QUEST_LOG_ROOT}/lib/rules.sh" || return 1
+
+	cd "${TEST_TEMP_DIR}" || {
+		cd "${return_dir}" || true
+		return 1
+	}
+
+	return 0
+}
+
+# Isolate HOME and source quest-log CLI and apply libraries for one test
+#
+# Side Effects:
+# - Creates a temporary HOME via quest_log_test_home
+# - Sources quest-log.sh and apply.sh
+#
+# Returns:
+# - 0 on success
+# - 1 when sourcing or directory change fails
+quest_log_cli_test_setup() {
+	local return_dir="${PWD}"
+
+	quest_log_test_home "quest-log-test"
+
+	cd "${ZANGARMARSH_ROOT}" || return 1
+	source "${SCRIPT}" || return 1
+	source "${QUEST_LOG_ROOT}/lib/apply.sh" || return 1
+
+	cd "${TEST_TEMP_DIR}" || {
+		cd "${return_dir}" || true
+		return 1
+	}
 
 	return 0
 }

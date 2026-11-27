@@ -60,16 +60,7 @@ sync_cursor_user_settings() {
 		return 1
 	fi
 
-	if [[ "${DRY_RUN:-false}" != "true" && -f "${settings_file}" ]]; then
-		local diff_args=(-u)
-		if diff -u --color=always /dev/null /dev/null >/dev/null 2>&1; then
-			diff_args+=(--color=always)
-		fi
-
-		diff "${diff_args[@]}" "${settings_file}" "${template}" >/dev/null 2>&1 || true
-	fi
-
-	write_atomic "${settings_file}" "${template}" "sync_cursor_user_settings" || return 1
+	write_atomic "${settings_file}" "${template}" "sync_cursor_user_settings" "${DRY_RUN:-false}" || return 1
 
 	return 0
 }
